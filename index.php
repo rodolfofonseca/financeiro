@@ -38,9 +38,9 @@ router_add('salvar_dados_usuario', function () {
 router_add('login_usuario', function () {
     $objeto_usuario = new Usuario();
     $objeto_sistema = new Sistema();
+    $objeto_empresa = new Empresa();
 
     $usuario = (array) $objeto_usuario->login_sistema($_REQUEST);
-
 
     if (empty($usuario) == false) {
         session_start();
@@ -98,7 +98,15 @@ router_add('login_usuario', function () {
             $_SESSION['google_agenda'] = (bool) $retorno_sistema['google_agenda'];
         }
 
-        if ($versao_sistema == 'alfa 0.10.1') {
+        $retorno_empresa = (array) $objeto_empresa->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_empresa', '==', (int) $usuario['codigo_empresa']]]]]);
+
+        if(empty($retorno_empresa) == false){
+            $_SESSION['cnpj_empresa'] = (string) $retorno_empresa['cpf_cnpj'];
+        }else{
+            $_SESSION['cnpj_empresa'] = (string) '';
+        }
+
+        if ($versao_sistema == 'alfa 0.11.0') {
             header('location:dashboard.php');
         } else {
             header('location:index.php?versao=true');

@@ -6,6 +6,7 @@ class Empresa implements InterfaceModelo
     private int $codigo_empresa;
     private string $nome_empresa;
     private string $nome_fantasia;
+    private string $email;
     private string $cnpj;
     private string $endereco;
     private string $data_cadastro;
@@ -83,8 +84,8 @@ class Empresa implements InterfaceModelo
      */
     public function pesquisar_todos($filtro)
     {
-        // return (array) model_all((string) $this->tabela(), (array) $filtro['filtro'], (array) $filtro['ordenacao'], (int) $filtro['limite']);
-        return (array) [];
+        return (array) model_all((string) $this->tabela(), (array) $filtro['filtro'], (array) $filtro['ordenacao'], (int) $filtro['limite']);
+        // return (array) [];
     }
 
     /**

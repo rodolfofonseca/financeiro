@@ -819,7 +819,7 @@ router_add('index', function () {
                         }
 
                         linha.appendChild(sistema.gerar_td(['text-left'], sistema.cortar_string(nome_usuario, 15), 'inner', false, '', nome_usuario));
-                        linha.appendChild(sistema.gerar_td(['text-left'], sistema.cortar_string(conta.nome_conta, 15), 'inner', false, '', conta.nome_conta));
+                        linha.appendChild(sistema.gerar_td(['text-left'], sistema.cortar_string(conta.nome_conta, 15), 'inner', false, '', conta.descricao));
 
                         if (conta.tipo_conta == false) {
                             linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-danger'], sistema.number_format(conta.valor_conta), 'inner'));
@@ -891,7 +891,7 @@ router_add('index', function () {
                                     document.querySelector('#valor_conta').value = sistema.number_format(conta.valor_conta, 2, ',');
                                     document.querySelector('#data_vencimento').value = sistema.retornar_data(conta.data_vencimento, false, 'us');
 
-                                    console.log(sistema.retornar_data(conta.data_vencimento, false, 'us'));
+                                    // console.log(sistema.retornar_data(conta.data_vencimento, false, 'us'));
                                 }
                             });
 
@@ -1276,7 +1276,7 @@ router_add('index', function () {
                         Swal.fire({ title: 'Sucesso', text: 'Baixa efetuada com sucesso!', icon: 'success' });
 
                         setTimeout(() => {
-                            window.location.href = sistema.url('/contas_pagar_receber');
+                            window.location.href = sistema.url('/contas_pagar_receber.php');
                             // pesquisar_contas();
                         }, 2500);
 
@@ -1978,7 +1978,7 @@ router_add('cadastro_contas', function () {
                         sistema.request.post('/clientes.php', {
                             'rota': 'pesquisar_clientes',
                             'empresa': EMPRESA,
-                            'tipo_usuario': ''
+                            'tipo_usuario': 'TODOS'
                         }, function (retorno) {
 
                             let select = document.querySelector('#cliente_fornecedor');
@@ -2298,47 +2298,68 @@ router_add('contas_fornecedores', function () {
                     const CODIGO_CONTA = "<?php echo $codigo_conta; ?>";
                     const EMPRESA = "<?php echo $codigo_empresa; ?>";
 
-                    function pesquisar_conta() {
-                        sistema.request.post('/contas_pagar_receber.php', {
-                            'rota': 'pesquisar_conta_fornecedor',
-                            'codigo_conta': CODIGO_CONTA
-                        }, (retorno) => {
-                            let conta = retorno.dados;
-                            console.log(conta);
+                    /**
+                     * Função responsável por pesquisar as contas dos fornecedores.
+                     */
+                    async function pesquisar_conta() {
+                        return new Promise((resolve, reject) => {
+                            sistema.request.post('/contas_pagar_receber.php', {
+                                'rota': 'pesquisar_conta_fornecedor',
+                                'codigo_conta': CODIGO_CONTA
+                            }, (retorno) => {
+                                let conta = retorno.dados;
+                                let status_valor = 1;
+                                let status_conta = $('#status_conta');
+                                let fornecedor = $('#fornecedor');
+    
+                                document.querySelector('#nome_conta').value = conta.nome_conta;
+                                document.querySelector('#descricao_conta').value = conta.descricao_conta;
+    
+                                if (conta.status_conta == false) {
+                                    status_valor = 0
+                                }
+    
+                                document.querySelector('#data_cadastro').value = sistema.retornar_data(conta.data_cadastro, false, 'us');
+    
+                                fornecedor.val(String(conta.codigo_usuario)).trigger('change');
+                                status_conta.val(String(status_valor)).trigger('change');
 
-                            document.querySelector('#nome_conta').value = conta.nome_conta;
-                            document.querySelector('#descricao_conta').value = conta.descricao_conta;
-
-                            if (conta.status_conta == true) {
-                                document.querySelector('#status_conta').value = 1;
-                            } else {
-                                document.querySelector('#status_conta').value = 0;
-                            }
-
-                            document.querySelector('#data_cadastro').value = sistema.retornar_data(conta.data_cadastro, false, 'us');
-                            document.querySelector('#fornecedor').value = conta.codigo_usuario;
+                                resolve(retorno);
+                            });
                         });
                     }
 
-                    function pesquisar_fornecedores() {
-                        sistema.request.post('/clientes.php', {
-                            'rota': 'pesquisar_clientes',
-                            'empresa': EMPRESA,
-                            'tipo_usuario': ''
-                        }, (retorno) => {
-                            let fornecedores = retorno.dados;
-                            let tamanho_retorno = fornecedores.length;
+                    /**
+                     * Função responsável por pesquisar os fornecedores cadastrados no sistema
+                     */
+                    async function pesquisar_fornecedores() {
+                        return new Promise((resolve, reject) => {
+                            sistema.request.post('/clientes.php', {
+                                'rota': 'pesquisar_clientes',
+                                'empresa': EMPRESA,
+                                'tipo_usuario': 'TODOS'
+                            }, (retorno) => {
+                                let fornecedores = retorno.dados;
+                                let tamanho_retorno = fornecedores.length;
+    
+                                if (tamanho_retorno > 0) {
+                                    let select = document.querySelector('#fornecedor');
+    
+                                    sistema.each(fornecedores, (index, fornecedor) => {
+                                        select.appendChild(sistema.gerar_option(fornecedor.codigo_usuario, fornecedor.nome_usuario));
+                                    });
 
-                            if (tamanho_retorno > 0) {
-                                let select = document.querySelector('#fornecedor');
-
-                                sistema.each(fornecedores, (index, fornecedor) => {
-                                    select.appendChild(sistema.gerar_option(fornecedor.codigo_usuario, fornecedor.nome_usuario));
-                                });
-                            }
+                                    resolve(fornecedores);
+                                }else{
+                                    resolve([]);
+                                }
+                            });
                         });
                     }
 
+                    /**
+                     * Função responsável por salvar os dados dos fornecedores
+                     */
                     function salvar_dados() {
                         let fornecedor = document.querySelector('#fornecedor').value;
                         let nome_conta = document.querySelector('#nome_conta').value;
@@ -2380,6 +2401,9 @@ router_add('contas_fornecedores', function () {
                         });
                     }
 
+                    /**
+                     * Função responsável por limpar os dados dos fornecedores
+                     */
                     function limpar_dados() {
                         document.querySelector('#fornecedor').value = '';
                         document.querySelector('#nome_conta').value = '';
@@ -2388,6 +2412,9 @@ router_add('contas_fornecedores', function () {
                         document.querySelector('#data_cadastro').value = DATA_HOJE;
                     }
 
+                    /**
+                     * Função responsável por voltar para a tela inicial do módulo.
+                     */
                     function voltar() {
                         window.location.href = sistema.url('/contas_pagar_receber.php', {
                             'rota': 'contas_fornecedores_pesquisa'
@@ -2400,7 +2427,7 @@ router_add('contas_fornecedores', function () {
                             <div class="col-xl-12">
                                 <div class="card">
                                     <div class="card-header">
-                                        <div class="card-title">Primeiro Cadastro de Contas</div>
+                                        <div class="card-title">Cadastro de Contas</div>
                                     </div>
                                     <div class="card-body">
                                         <div class="row">
@@ -2444,13 +2471,13 @@ router_add('contas_fornecedores', function () {
                         </div>
                     </div>
                     <script>
-                        window.onload = () => {
-                            pesquisar_fornecedores();
+                        window.onload = async () => {
+                            await pesquisar_fornecedores();
 
                             document.querySelector('#data_cadastro').value = DATA_HOJE;
 
                             if (CODIGO_CONTA != 0) {
-                                pesquisar_conta();
+                                await pesquisar_conta();
                             }
                         }
                     </script>
@@ -2557,7 +2584,7 @@ router_add('contas_fornecedores_pesquisa', function () {
                                     linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.retornar_data(conta.data_cadastro), 'inner'));
                                     linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_editar_conta_' + conta.codigo_conta_fornecedor, 'EDITAR', ['btn', 'btn-secondary'], () => {
                                         cadastro_contas(conta.codigo_conta_fornecedor);
-                                    }), 'append'));
+                                    }, true, ['fa-solid', 'fa-edit']), 'append'));
 
                                     tabela.appendChild(linha);
 
@@ -2581,7 +2608,7 @@ router_add('contas_fornecedores_pesquisa', function () {
                                     <div class="dropdown">
                                         <button class="btn btn-primary d-flex align-items-center justify-content-center"
                                             onclick="cadastro_contas('');">
-                                            Fazer Vínculo
+                                            <i class="fa-solid fa-plus"></i> Fazer Vínculo
                                         </button>
                                     </div>
                                 </div>
@@ -2621,7 +2648,7 @@ router_add('contas_fornecedores_pesquisa', function () {
                                             <div class="row">
                                                 <div class="col-3 push-9">
                                                     <button class="btn btn-secondary w-100"
-                                                        onclick="pesquisar_contas_fornecedores();">PESQUISAR</button>
+                                                        onclick="pesquisar_contas_fornecedores();"><i class="fa-solid fa-search"></i> PESQUISAR</button>
                                                 </div>
                                             </div>
                                             <br />

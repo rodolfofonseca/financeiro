@@ -14,3 +14,8 @@ atualizacao.md
 google.json
 classes/configuracao.php
 sqlSistema.sql
+.bash_history
+atualizador/releases
+atualizador/releases.properties
+.selected_editor
+api/.htaccess

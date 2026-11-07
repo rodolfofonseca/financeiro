@@ -193,27 +193,6 @@ class Produtos implements InterfaceModelo
         return (array) ['filtro' => (array) ['where' => (array) $filtro_montando], 'ordenacao' => [['nome_produto', 'ASC']], 'limite' => (int) 0];
     }
 
-    /**
-     * Função responsável por pesquisar os produtos e trazer a quantidade de estoque atual
-     * @param array $filtro_parametro
-     * @return array
-     */
-    function pesquisar_produtos_estoque($filtro_parametro)
-    {
-        $filtro = $this->filtro_pesquisar_produto($filtro_parametro);
-
-        $retorno_produto = (array) $this->pesquisar_todos($filtro);
-
-        if (empty($retorno_produto) == false) {
-            // foreach($retorno_produto as $produto){
-
-            // }
-            return (array) ['dados' => (array) $retorno_produto];
-        } else {
-            return (array) ['dados' => (array) []];
-        }
-    }
-
     public function montar_array(){
         $dados = (array) [];
 
@@ -259,6 +238,10 @@ class Produtos implements InterfaceModelo
 
         if($this->valor_custo != 0){
             $dados['valor_custo'] = (double) arredondar($this->valor_custo);
+        }
+
+        if($this->unidade_medida != ''){
+            $dados['unidade_medida'] = (string) $this->unidade_medida;
         }
 
         $dados['status'] = (bool) $this->status;

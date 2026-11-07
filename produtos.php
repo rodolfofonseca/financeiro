@@ -30,8 +30,12 @@ router_add('pesquisar_produtos', function () {
     $unidade_medida = (string) (isset($_REQUEST['unidade_medida']) ? (string) $_REQUEST['unidade_medida'] : '');
     $data_cadastro = (string) (isset($_REQUEST['data_cadastro']) ? (string) $_REQUEST['data_cadastro'] : '');
     $codigo_barras = (string) (isset($_REQUEST['codigo_barras']) ? (string) $_REQUEST['codigo_barras'] : '');
+    $limite = (int) (isset($_REQUEST['limite']) ? (int) $_REQUEST['limite']:50);
 
-    $filtro = (array) ['filtro' => (array) [], 'ordenacao' => (array) [['data_cadastro','ASC']], 'limite' => (int) 100];
+    $pesquisar_estoque = (bool) (isset($_REQUEST['pesquisar_estoque']) ? (bool) filter_var($_REQUEST['pesquisar_estoque'], FILTER_VALIDATE_BOOLEAN):false);
+    $pesquisar_fornecedor = (bool) (isset($_REQUEST['pesquisar_fornecedor']) ? (bool) filter_var($_REQUEST['pesquisar_fornecedor'], FILTER_VALIDATE_BOOLEAN):false);
+
+    $filtro = (array) ['filtro' => (array) [], 'ordenacao' => (array) [['data_cadastro', 'ASC']], 'limite' => (int) $limite];
     $array_push = (array) [];
 
     $produtos = (array) [];
@@ -70,13 +74,25 @@ router_add('pesquisar_produtos', function () {
     $produtos = (array) $objeto_produto->pesquisar_todos($filtro);
 
     if (empty($produtos) == false) {
-        foreach ($produtos as $produto) {
-            $fornecedor = (array) $objeto_usuario->pesquisar((array) ['filtro' => (array) ['where' => [['codigo_usuario', '=', $produto['codigo_usuario']]]]]);
-            // $estoque = (array) $objeto_movimentacao_estoque->retornar_estoque((array) ['where' => [['codigo_produto' , '=', $produto['codigo_produto']]]]);
+        if($pesquisar_estoque != false || $pesquisar_fornecedor != false){
+            foreach ($produtos as $produto) {
+                $fornecedor = (array) [];
+                $estoque = (array) [];
 
-            $produto['fornecedor'] = $fornecedor;
-            $produto['estoque'] = 0;
-            array_push($produtos_final, $produto);
+                if($pesquisar_fornecedor == true){
+                    $fornecedor = (array) $objeto_usuario->pesquisar((array) ['filtro' => (array) ['where' => [['codigo_usuario', '=', $produto['codigo_usuario']]]]]);
+                }
+
+                if($pesquisar_estoque == true){
+                    $estoque = (array) $objeto_movimentacao_estoque->retornar_estoque((array) ['codigo_produto' => (int) $produto['codigo_produto']]);
+                }
+    
+                $produto['fornecedor'] = $fornecedor;
+                $produto['estoque'] = $estoque;
+                array_push($produtos_final, $produto);
+            }
+        }else{
+            $produtos_final = (array) $produtos;
         }
     }
 
@@ -132,6 +148,8 @@ router_add('validar_codigo_barras', function () {
  * Rota responsável por exibir a página de listagem de produtos. Ela inclui o arquivo de cabeçalho, define a data atual e renderiza o conteúdo HTML da página, que inclui filtros de pesquisa e uma tabela para exibir os produtos. A página também contém scripts JavaScript para lidar com as interações do usuário, como pesquisar produtos e redirecionar para a página de cadastro de produtos.
  */
 router_add('index', function () {
+    $menu = (string) 'PRODUTOS';
+    $submenu = (string) 'LISTAR_PRODUTOS';
     include_once 'includes/head.php';
     $data_hoje = $data->format('Y-m-d');
     ?>
@@ -179,7 +197,7 @@ router_add('index', function () {
             let tipo_produto = document.querySelector('#tipo_produto').value;
             let unidade_medida = document.querySelector('#unidade_medida').value;
             let data_cadastro = document.querySelector('#data_cadastro').value;
-            
+
             let dados = {
                 'rota': 'pesquisar_produtos',
                 'empresa': CODIGO_EMPRESA
@@ -217,8 +235,6 @@ router_add('index', function () {
 
                         let produto = produtos[index];
                         let linha = document.createElement('tr');
-
-                        console.log(produto);
 
                         let estoque = produto.estoque;
                         let saldo_atual = estoque?.[0]?.saldo ?? 0;
@@ -274,13 +290,13 @@ router_add('index', function () {
                             linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_status_' + produto.codigo_produto, 'INATIVO', ['btn', 'btn-outline-danger'], () => { }), 'append'));
                         }
 
-                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_cadastrar_imagem_' + produto.codigo_produto, 'CADASTRAR IMAGEM', ['btn', 'btn-secondary'], function () {
-                            cadastrar_imagem(produto.codigo_produto);
-                        }), 'append'));
+                        // linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_cadastrar_imagem_' + produto.codigo_produto, 'CADASTRAR IMAGEM', ['btn', 'btn-secondary'], function () {
+                        //     cadastrar_imagem(produto.codigo_produto);
+                        // }, true, ['fa-solid', 'fa-image']), 'append'));
 
                         linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_editar_produto_' + produto.codigo_produto, 'EDITAR', ['btn', 'btn-primary'], function () {
                             cadastro_produtos(produto.codigo_produto);
-                        }), 'append'));
+                        }, true, ['fa-solid', 'fa-pen-to-square']), 'append'));
 
                         tabela.appendChild(linha);
 
@@ -314,7 +330,8 @@ router_add('index', function () {
                 <div class="d-flex my-xl-auto right-content align-items-center flex-wrap gap-2">
                     <div class="dropdown">
                         <button class="btn btn-primary d-flex align-items-center justify-content-center"
-                            onclick="cadastro_produtos(0);">Cadastro Produtos</button>
+                            onclick="cadastro_produtos(0);"><i class="fa-solid fa-file-circle-plus"></i> Cadastro
+                            Produtos</button>
                     </div>
                 </div>
             </div>
@@ -368,7 +385,8 @@ router_add('index', function () {
                             <br />
                             <div class="row">
                                 <div class="col-3 push-9">
-                                    <button class="btn btn-secondary w-100">Pesquisar</button>
+                                    <button class="btn btn-secondary w-100"><i class="fa-solid fa-search"></i>
+                                        Pesquisar</button>
                                 </div>
                             </div>
                             <br />
@@ -385,7 +403,7 @@ router_add('index', function () {
                                                     <th scope="col">VALOR VENDA</th>
                                                     <th scope="col">CUSTO</th>
                                                     <th scope="col">STATUS</th>
-                                                    <th scope="col">FOTO</th>
+                                                    <!-- <th scope="col">FOTO</th> -->
                                                     <th scope="col">AÇÃO</th>
                                                 </tr>
                                             </thead>
@@ -418,16 +436,16 @@ router_add('index', function () {
  * Rota responsável por exibir a página de cadastro de produtos. Ela inclui o arquivo de cabeçalho, define a data atual e renderiza o conteúdo HTML da página, que inclui um formulário para cadastro ou edição de produtos. A página também contém scripts JavaScript para lidar com as interações do usuário, como salvar os dados do produto, limpar o formulário e redirecionar para a página de listagem de produtos.
  */
 router_add('cadastro_produtos', function () {
+    $menu = (string) 'PRODUTOS';
+    $submenu = (string) 'LISTAR_PRODUTOS';
     include_once 'includes/head.php';
     $data_hoje = $data->format('Y-m-d');
     $objeto_produto = new Produtos();
 
     $codigo_produto = (int) (isset($_REQUEST['codigo_produto']) ? (int) intval($_REQUEST['codigo_produto'], 10) : 0);
     $quantidade_produtos = (int) $objeto_produto->contar_quantidade_produtos((array) ['empresa' => (string) EMPRESA]);
-
-    // var_dump($quantidade_produtos);
     ?>
-        <script src="https://cdn.tiny.cloud/1/n23bhx6xyo7d1ycpo3rb8u5iwxz1wf5371z3f1yalxz91bop/tinymce/8/tinymce.min.js"
+        <script src="https://cdn.tiny.cloud/1/wm2bxlxo7rid5i5pomqs0nkkr6jkmjhiyjwmtmg2521ktufn/tinymce/8/tinymce.min.js"
             referrerpolicy="origin" crossorigin="anonymous"></script>
         <script>
             const CODIGO_EMPRESA = "<?php echo $codigo_empresa; ?>";
@@ -576,17 +594,21 @@ router_add('cadastro_produtos', function () {
             /** 
              * Função para pesquisar os fornecedores disponíveis. Ela faz uma requisição POST para a rota 'pesquisar_clientes' no arquivo 'clientes.php', passando o código da empresa e o tipo de usuário como 'FORNECEDOR'. Ao receber a resposta, a função itera sobre a lista de fornecedores retornada e adiciona cada um como uma opção em um elemento select com o id 'fornecedor'. Essa função é chamada quando a página é carregada para garantir que a lista de fornecedores esteja atualizada e disponível para seleção no formulário de cadastro de produtos.
              */
-            function pesquisar_fornecedores() {
-                sistema.request.post('/clientes.php', {
-                    'rota': 'pesquisar_clientes',
-                    'empresa': CODIGO_EMPRESA,
-                    'tipo_usuario': 'FORNECEDOR'
-                }, function (retorno) {
-                    let fornecedores = retorno.dados;
-                    let select_fornecedores = document.querySelector('#fornecedor');
+            async function pesquisar_fornecedores() {
+                return new Promise((resolve, reject) => {
+                    sistema.request.post('/clientes.php', {
+                        'rota': 'pesquisar_clientes',
+                        'empresa': CODIGO_EMPRESA,
+                        'tipo_usuario': 'FORNECEDOR'
+                    }, function (retorno) {
+                        let fornecedores = retorno.dados;
+                        let select_fornecedores = document.querySelector('#fornecedor');
 
-                    sistema.each(fornecedores, function (index, fornecedor) {
-                        select_fornecedores.appendChild(sistema.gerar_option(fornecedor.codigo_usuario, fornecedor.nome_usuario));
+                        sistema.each(fornecedores, function (index, fornecedor) {
+                            select_fornecedores.appendChild(sistema.gerar_option(fornecedor.codigo_usuario, fornecedor.nome_usuario));
+                        });
+
+                        resolve();
                     });
                 });
             }
@@ -616,13 +638,21 @@ router_add('cadastro_produtos', function () {
                     document.querySelector('#valor_venda').value = produto.valor_venda;
                     document.querySelector('#valor_custo').value = produto.valor_custo;
                     document.querySelector('#quantidade_alerta').value = produto.quantidade_alerta;
-                    document.querySelector('#status_produto').value = status;
-                    document.querySelector('#tipo_produto').value = tipo;
-                    document.querySelector('#unidade_medida').value = produto.unidade_medida;
                     document.querySelector('#data_cadastro').value = sistema.retornar_data(produto.data_cadastro, false, 'us');
                     tinymce.get('editor').setContent(produto.descricao);
                     document.querySelector('#codigo_barras').value = produto.codigo_barras;
-                    document.querySelector('#fornecedor').value = produto.codigo_usuario;
+
+                    let tipo_produto = $('#tipo_produto');
+                    tipo_produto.val(String(tipo)).trigger('change');
+
+                    let unidade_medida = $('#unidade_medida');
+                    unidade_medida.val(String(produto.unidade_medida)).trigger('change');
+
+                    let status_produto = $('#status_produto');
+                    status_produto.val(String(status)).trigger('change');
+
+                    let fornecedor = $('#fornecedor');
+                    fornecedor.val(String(produto.codigo_usuario)).trigger('change');
                 });
             }
 
@@ -630,10 +660,28 @@ router_add('cadastro_produtos', function () {
              * Função responsável por gerar um código de barras com o próximo número de produto disponívels
             */
             function gerar_codigo_barras() {
-                let comeco_cnpj = sistema.cortar_string(CNPJ_EMPRESA.replace(/\D/g, ''), 8, false);
-                let quantidade = String(QUANTIDADE_PRODUTOS + 1);
-                let zeros = '0'.repeat(12 - comeco_cnpj.length - quantidade.length);
-                let codigo_barras = comeco_cnpj + zeros + quantidade;
+                let cnpj = CNPJ_EMPRESA.replace(/\D/g, '');
+                let numero = QUANTIDADE_PRODUTOS + 1;
+                let digitosCnpj;
+                let digitosSequencia;
+
+                if (numero <= 9999) {
+                    digitosCnpj = 8;
+                    digitosSequencia = 4;
+
+                } else if (numero <= 99999) {
+                    digitosCnpj = 7;
+                    digitosSequencia = 5;
+
+                } else if (numero <= 999999) {
+                    digitosCnpj = 6;
+                    digitosSequencia = 6;
+
+                }
+
+                let comeco_cnpj = cnpj.substring(0, digitosCnpj);
+                let sequencia = String(numero).padStart(digitosSequencia, '0');
+                let codigo_barras = comeco_cnpj + sequencia;
 
                 sistema.request.post('/produtos.php', { 'rota': 'validar_codigo_barras', 'codigo_barras': codigo_barras }, function (retorno) {
                     document.querySelector('#codigo_barras').value = retorno.codigo_barras;
@@ -763,8 +811,8 @@ router_add('cadastro_produtos', function () {
                     content_css: 'css/content.css'
                 });
 
-                window.onload = function () {
-                    pesquisar_fornecedores();
+                window.onload = async () => {
+                    await pesquisar_fornecedores();
 
                     if (CODIGO_PRODUTO != 0) {
                         pesquisar_produto();
@@ -779,10 +827,17 @@ router_add('cadastro_produtos', function () {
  * Rota responsável por exibir a página de cadastro de imagens do produto. Ela inclui o arquivo de cabeçalho, define a data atual e renderiza o conteúdo HTML da página, que inclui um formulário para cadastro ou edição de imagens do produto. A página também contém scripts JavaScript para lidar com as interações do usuário, como salvar os dados da imagem, limpar o formulário e redirecionar para a página de listagem de produtos.
  */
 router_add('cadastrar_imagem_produto', function () {
+    $menu = (string) 'PRODUTOS';
+    $submenu = (string) 'LISTAR_PRODUTOS';
     include_once 'includes/head.php';
-    ?>
 
-            <?php
-            include_once 'includes/footer.php';
+    $codigo_produto = (int) (isset($_GET['codigo_produto']) ? (int) intval($_GET['codigo_produto'], 10):0);
+    $objeto_produto = new Produtos();
+
+    $produto = (array) $objeto_produto->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_produto', '==', $codigo_produto]]]]);
+
+    var_dump($produto);
+
+    include_once 'includes/footer.php';
 });
 ?>

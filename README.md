@@ -43,6 +43,11 @@ Os uploads ficam em `anexos/`. O Docker Compose usa um volume nomeado para `/var
 # financeiro
 Sistema de controle financeiro para pessoas físicas e jurídicas
 
+## ATUALIZAÇÃO alfa 0.11 LANÇAMENTO 07/11/20216
+Desenvolvimento de cron para o dashboard deixando o mesmo mais rápido
+Começo do desenvolvimento da versão desktop
+Desenvolvimento do módulo de cartão de crédito e de pedidos
+
 ## ATUALIZAÇÃO alfa 0.10.1 LANÇAMENTO 03/10/2026
 Correção no módulo de contas pagar receber que não atualizava a página 
 

@@ -119,12 +119,12 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 							<div class="me-auto d-flex align-items-center" id="header-search">
 							</div>
 							<div class="d-flex align-items-center">
-								<div class="input-icon-end position-relative me-2">
+								<!-- <div class="input-icon-end position-relative me-2">
 									<input type="text" class="form-control" placeholder="Pesquisar">
 									<span class="input-icon-addon">
 										<i class="isax isax-search-normal"></i>
 									</span>
-								</div>
+								</div> -->
 								<div class="notification_item me-2">
 									<a href="#" class="btn btn-menubar position-relative" id="notification_popup"
 										data-bs-toggle="dropdown" data-bs-auto-close="true">
@@ -273,7 +273,7 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 											</a>
 											<ul>
 												<li><a href="contas.php">Contas Bancárias</a></li>
-												<li><a href="clientes.php">Clientes/Fornecedores</a></li>
+												<li><a href="clientes.php" <?php echo ($submenu == 'LISTAR_CLIENTES' ? "class='active subdrop'":''); ?> >Clientes/Fornecedores</a></li>
 												<li><a href="nota_fiscal.php">Notas Fiscais</a></li>
 												<?php
 												if (trim($_SESSION['tipo_usuario']) == 'Administrador') {
@@ -292,7 +292,7 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 												<li><a href="contas_pagar_receber.php" <?php echo ($submenu == 'LISTAR_CONTAS_PAGAR_RECEBER' ? "class='active subdrop'":""); ?> >Listar Contas</a></li>
 											</ul>
 										</li>
-										<!-- <li class="submenu">
+										<li class="submenu">
 											<a href="javascript:void(0);" <?php echo ($menu == 'CARTAO_CREDITO'? "class='active subdrop'":"") ?> >
 												<span>Cartão de Crédito</span>
 												<span class="menu-arrow"></span>
@@ -300,27 +300,27 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 											<ul>
 											<li><a href="cartao_credito.php" <?php echo ($submenu == 'LISTAR_CARTAO_CREDITO' ? "class='active subdrop'":""); ?> >Listar Cartão Crédito</a></li>
 											</ul>
-										</li> -->
+										</li>
 										<?php
 										if (trim($_SESSION['tipo_usuario']) == 'Administrador' && $_SESSION['pedidos'] == true) {
 											?>
 											<li class="submenu">
-												<a href="javascript:void(0);" <?php echo ($menu == 'PEDIDOS' ? "class='active subdrop'":""); ?>  >
+												<a href="javascript:void(0);" <?php echo ($menu == 'PRODUTOS' ? "class='active subdrop'":""); ?>  >
 													<span>Produtos</span>
 													<span class="menu-arrow"></span>
 												</a>
 												<ul>
-													<li><a href="produtos.php">Produtos</a></li>
+													<li><a href="produtos.php" <?php echo ($submenu == 'LISTAR_PRODUTOS' ? "class='active subdrop'":""); ?> >Produtos</a></li>
 												</ul>
 											</li>
 											<li class="submenu">
-												<a href="javascript:void(0);">
+												<a href="javascript:void(0);" <?php echo ($menu == 'PEDIDOS' ? "class='active subdrop'":''); ?> >
 													<span>Pedidos</span>
 													<span class="menu-arrow"></span>
 												</a>
 												<ul>
-													<li><a href="pedidos.php?rota=entrada">Pedidos Entrada</a></li>
-													<li><a href="pedidos.php?rota=saida">Pedidos Saída</a></li>
+													<li><a href="pedidos.php?rota=entrada" <?php echo ($submenu == 'LISTA_PEDIDOS_ENTRADA' ? "class='active subdrop'" : ''); ?> >Pedidos Entrada</a></li>
+													<li><a href="pedidos.php?rota=saida" <?php echo ($submenu == 'LISTAR_PEDIDOS_SAIDA' ? "class='active subdrop'":''); ?> >Pedidos Saída</a></li>
 												</ul>
 											</li>
 											<?php

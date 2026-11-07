@@ -31,8 +31,8 @@ router_add('index', function () {
     $quantidade_notificacoes = (int) 0;
     $dados_alerta = (array) [];
 
-    $retorno_inativacao_usuario = (array) $objeto_usuario->inativar_usuario_120_dias((array) ['empresa' => (int) intval($codigo_empresa, 10)]);
-    $retorno_alterar_status_conta = (bool) $objeto_contas_pagar_receber->alterar_status((array) ['codigo_empresa' => (int) intval($codigo_empresa, 10), 'data_vencimento' => (string) $data_vencimento]);
+    // $retorno_inativacao_usuario = (array) $objeto_usuario->inativar_usuario_120_dias((array) ['empresa' => (int) intval($codigo_empresa, 10)]);
+    // $retorno_alterar_status_conta = (bool) $objeto_contas_pagar_receber->alterar_status((array) ['codigo_empresa' => (int) intval($codigo_empresa, 10), 'data_vencimento' => (string) $data_vencimento]);
 
     $retorno_conta = (array) $objeto_conta->pesquisar_todos((array) ['filtro' => (array) ['where' => [['codigo_empresa', '=', EMPRESA, 'data_vencimento']]]]);
     $retorno_contas_pagar = (array) $objeto_contas_pagar_receber->relatorio_contas_futuras(EMPRESA);

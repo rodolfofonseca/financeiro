@@ -173,6 +173,7 @@ router_add('alterar_status_usuario', function () {
  */
 router_add('index', function () {
     $menu = (string) 'CADASTROS';
+    $submenu = (string) 'LISTAR_CLIENTES';
     require_once 'includes/head.php';
     ?>
     <script>
@@ -373,7 +374,7 @@ router_add('index', function () {
                 <div class="d-flex my-xl-auto right-content align-items-center flex-wrap gap-2">
                     <div class="dropdown">
                         <button class="btn btn-primary d-flex align-items-center justify-content-center"
-                            onclick="cadastro_cliente('');">
+                            onclick="cadastro_cliente('');"><i class="fa-solid fa-file-circle-plus"></i> 
                             Cadastrar Cliente/Fornecedor
                         </button>
                     </div>
@@ -439,12 +440,12 @@ router_add('index', function () {
                             <br />
                             <div class="row">
                                 <div class="col-3 push-6">
-                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();">Gerar
+                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();"><i class="fa-solid fa-solid fa-file-excel"></i> Gerar
                                         excell</button>
                                 </div>
                                 <div class="col-3">
                                     <button class="btn btn-secondary w-100"
-                                        onclick="pesquisar_cliente();">PESQUISAR</button>
+                                        onclick="pesquisar_cliente();"><i class="fa-solid fa-search"></i> PESQUISAR</button>
                                 </div>
                             </div>
                             <br />
@@ -666,6 +667,9 @@ router_add('cadastro_clientes', function () {
                     'codigo_cliente': CODIGO_CLIENTE
                 }, function (retorno) {
                     let cliente = retorno.dados;
+                    let status_usuario = $('#status_usuario');
+                    let tipo_usuario = $('#tipo_usuario');
+                    let status_usuario_valor = 1;
 
                     document.querySelector('#nome_usuario').value = cliente.nome_usuario;
                     document.querySelector('#email_usuario').value = cliente.email_usuario;
@@ -676,13 +680,10 @@ router_add('cadastro_clientes', function () {
                     document.querySelector('#estado').value = cliente.estado;
                     document.querySelector('#bairro').value = cliente.bairro;
                     document.querySelector('#numero').value = cliente.numero;
-                    document.querySelector('#tipo_usuario').value = cliente.tipo_usuario;
 
                     if (cliente.hasOwnProperty('status_usuario') == true) {
-                        if (cliente.status_usuario == true) {
-                            document.querySelector('#status_usuario').value = 1;
-                        } else {
-                            document.querySelector('#status_usuario').value = 0;
+                        if (cliente.status_usuario == false) {
+                            status_usuario_valor = 0;
                         }
                     }
 
@@ -690,7 +691,8 @@ router_add('cadastro_clientes', function () {
                         document.querySelector('#cpf_cnpj').value = cliente.cpf_cnpj;
                     }
 
-                    document.querySelector('#status_usuario').disabled = true;
+                    tipo_usuario.val(String(cliente.tipo_usuario)).trigger('change');
+                    status_usuario.val(String(status_usuario_valor)).trigger('change');
                 });
             }
         </script>
@@ -788,7 +790,6 @@ router_add('cadastro_clientes', function () {
                     </div>
                 </div>
             </div>
-        </div>
         <script>
             window.onload = function () {
                 if (CODIGO_CLIENTE != '') {

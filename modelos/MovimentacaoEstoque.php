@@ -4,11 +4,10 @@ require_once 'modelos/Interface.php';
 
 class MovimentacaoEstoque implements InterfaceModelo
 {
-    private mixed $codigo_movimentacao_estoque;
-    private mixed $empresa;
-    private mixed $produto;
-    private mixed $pedido;
-    private mixed $data_movimentacao;
+    private int $codigo_movimentacao_estoque;
+    private int $codigo_produto;
+    private int $codigo_pedido;
+    private string $data_movimentacao;
     private float $quantidade;
     private bool $tipo_movimentacao;
 
@@ -23,7 +22,7 @@ class MovimentacaoEstoque implements InterfaceModelo
     }
     public function modelo()
     {
-        return (array) ['empresa' => 'objectId', 'produto' => 'objectId', 'pedido' => 'objectId', 'data_movimentacao' => 'date', 'quantidade' => (float) 0, 'tipo_movimentacao' => 'bool'];
+        return (array) ['codigo_movimentacao_estoque' => (int) 0, 'codigo_produto' => (int) 0, 'codigo_pedido' => (int) 0, 'data_movimentacao' => 'date', 'quantidade' => (float) 0, 'tipo_movimentacao' => (bool) false];
     }
 
     /**
@@ -33,19 +32,9 @@ class MovimentacaoEstoque implements InterfaceModelo
      */
     public function colocar_dados($dados)
     {
-        if (array_key_exists('codigo_movimentacao_estoque', $dados) == true) {
-            if ($dados['codigo_movimentacao_estoque'] != '') {
-                $this->codigo_movimentacao_estoque = model_id($dados['codigo_movimentacao_estoque']);
-            } else {
-                $this->codigo_movimentacao_estoque = null;
-            }
-        } else {
-            $this->codigo_movimentacao_estoque = null;
-        }
-
-        $this->empresa = (isset($dados['empresa']) ? model_id($dados['empresa']) : '');
-        $this->produto = (isset($dados['produto']) ? model_id($dados['produto']) : '');
-        $this->pedido = (isset($dados['pedido']) ? model_id($dados['pedido']) : '');
+        $this->codigo_movimentacao_estoque = (int) (isset($dados['codigo_movimentacao_estoque']) ? (int) intval($dados['codigo_movimentacao_estoque'], 10): 0);
+        $this->codigo_produto = (int) (isset($dados['codigo_produto']) ? (int) intval($dados['codigo_produto'], 10):0);
+        $this->codigo_pedido = (int) (isset($dados['codigo_pedido']) ? (int) intval($dados['codigo_pedido'], 10):0);
         $this->data_movimentacao = (isset($dados['data_movimentacao']) ? model_date($dados['data_movimentacao']) : model_date());
         $this->quantidade = (float) (isset($dados['quantidade']) ? (float) floatval(str_replace(',', '.', $dados['quantidade'])) : 0);
         $this->tipo_movimentacao = (bool) (isset($dados['tipo_movimentacao']) ? (bool) filter_var($dados['tipo_movimentacao'], FILTER_VALIDATE_BOOLEAN) : false);
@@ -60,12 +49,10 @@ class MovimentacaoEstoque implements InterfaceModelo
     {
         $this->colocar_dados($dados);
 
-        $dados = (array) ['empresa' => $this->empresa, 'produto' => $this->produto, 'pedido' => $this->pedido, 'data_movimentacao' => $this->data_movimentacao, 'quantidade' => (float) $this->quantidade, 'tipo_movimentacao' => (bool) $this->tipo_movimentacao];
-
-        if ($this->codigo_movimentacao_estoque != null) {
-            return (bool) model_update((string) $this->tabela(), (array) ['_id', '===', $this->codigo_movimentacao_estoque], (array) $dados);
+        if ($this->codigo_movimentacao_estoque != 0) {
+            return (bool) model_update((string) $this->tabela(), (array) ['where' => (array) [(array) ['codigo_movimentacao_estoque', '==', $this->codigo_movimentacao_estoque]]], (array) $this->montar_array());
         } else {
-            return (bool) model_insert((string) $this->tabela(), (array) $dados);
+            return (bool) model_insert((string) $this->tabela(), (array) $this->montar_array());
         }
     }
 
@@ -95,56 +82,11 @@ class MovimentacaoEstoque implements InterfaceModelo
      */
     public function retornar_estoque($dados)
     {
-        $pipeline = [
-            [
-                '$match' => [
-                    'produto' => $dados['produto']
-                ]
-            ],
-            [
-                '$group' => [
-                    '_id' => null,
-                    'entradas' => [
-                        '$sum' => [
-                            '$cond' => [
-                                ['$eq' => ['$tipo_movimentacao', true]],
-                                '$quantidade',
-                                0
-                            ]
-                        ]
-                    ],
-                    'saidas' => [
-                        '$sum' => [
-                            '$cond' => [
-                                ['$eq' => ['$tipo_movimentacao', false]],
-                                '$quantidade',
-                                0
-                            ]
-                        ]
-                    ]
-                ]
-            ],
-            [
-                '$project' => [
-                    '_id' => 0,
-                    'entradas' => 1,
-                    'saidas' => 1,
-                    'saldo' => [
-                        '$subtract' => ['$entradas', '$saidas']
-                    ]
-                ]
-            ]
-        ];
+        $sql = (string) "  SELECT  COALESCE(SUM(quantidade) FILTER (WHERE tipo_movimentacao = true), 0) AS quantidade_entrada, COALESCE(SUM(quantidade) FILTER (WHERE tipo_movimentacao = false), 0) AS quantidade_saida, COALESCE(SUM(CASE WHEN tipo_movimentacao = true THEN quantidade WHEN tipo_movimentacao = false THEN - quantidade ELSE 0 END), 0) AS quantidade_atual FROM movimentacao_estoque WHERE codigo_produto = :codigo_produto;";
+        
+        $retorno_banco = (array) model_query($sql, $dados);
 
-        $cursor = pesquisa_banco_aggregate((string) $this->tabela(), $pipeline);
-
-        $retorno = (array) [];
-
-        foreach ($cursor as $document) {
-            array_push($retorno, $document);
-        }
-
-        return (array) $retorno;
+        return (array) $retorno_banco[0];
     }
 
     /**
@@ -158,7 +100,24 @@ class MovimentacaoEstoque implements InterfaceModelo
     }
 
     public function montar_array(){
-        return (array) [];
+        $dados = (array) [];
+
+        if($this->codigo_produto != 0){
+            $dados['codigo_produto'] = (int) $this->codigo_produto;
+        }
+
+        if($this->codigo_pedido != 0){
+            $dados['codigo_pedido'] = (int) $this->codigo_pedido;
+        }
+
+        if($this->quantidade != 0){
+            $dados['quantidade'] = (int) $this->quantidade;
+        }
+
+        $dados['data_movimentacao'] = (string) $this->data_movimentacao;
+        $dados['tipo_movimentacao'] = (bool) $this->tipo_movimentacao;
+
+        return (array) $dados;
     }
 }
 ?>

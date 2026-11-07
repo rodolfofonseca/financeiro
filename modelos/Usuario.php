@@ -30,7 +30,7 @@ class Usuario implements InterfaceModelo
     private mixed $data_ultimo_login;
     private bool $atualizacao_completa;
     private string $status_usuario_pesquisa;
-    private array $opcao = ['const' => 8];
+    private array $opcao = ['cost' => 8];
 
     public function tabela()
     {
@@ -123,6 +123,8 @@ class Usuario implements InterfaceModelo
 
             return (bool) model_insert((string) $this->tabela(), (array) $user_dados);
         } else {
+            $dados_update = (array) ['codigo_usuario' => (int) $this->id_usuario];
+            $this->update_ultimo_login($dados_update);
             return (bool) model_update((string) $this->tabela(), ['where' => (array) [['codigo_usuario', '=', (int) $this->id_usuario]]], (array) $this->montar_array());
         }
     }
