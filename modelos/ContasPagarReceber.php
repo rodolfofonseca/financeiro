@@ -33,6 +33,10 @@ class ContasPagarReceber implements InterfaceModelo
     private string $comprovante;
     private string $boleto;
     private string $transacao;
+    private string $tipo_pagamento;
+    private string $invoice_url;
+    private string $bank_slip_url;
+    private string $bank_status;
 
     public function tabela()
     {
@@ -77,6 +81,10 @@ class ContasPagarReceber implements InterfaceModelo
         $this->comprovante = (string) (isset($dados['anexa_documentos']) ? (string) $dados['anexa_documentos'] : 'NAO');
         $this->boleto = (string) (isset($dados['boleto']) ? (string) $dados['boleto'] : 'NAO');
         $this->transacao = (string) (isset($dados['transacao']) ? (string) $dados['transacao'] : $transacao);
+        $this->tipo_pagamento = (string) (isset($dados['tipo_pagamento']) ? (string) $dados['tipo_pagamento']:'');
+        $this->invoice_url = (string) (isset($dados['invoice_url']) ? (string) $dados['invoice_url']:'');
+        $this->bank_slip_url = (string) (isset($dados['bank_slip_url']) ? (string) $dados['bank_slip_url']:'');
+        $this->bank_status = (string) (isset($dados['bank_status']) ? (string) $dados['bank_status']:'');
     }
 
     public function salvar_dados($dados = [])
@@ -118,27 +126,7 @@ class ContasPagarReceber implements InterfaceModelo
     public function pesquisar_todos($filtro = [])
     {
         $retorno_contas = (array) model_all((string) $this->tabela(), (array) $filtro['filtro'], (array) $filtro['ordenacao'], (int) $filtro['limite']);
-        $retorno_final = (array) [];
-
-        if (empty($retorno_contas) == false) {
-            $objeto_cliente_fornecedor = new Usuario();
-            $filtro_fornecedor = (array) ['filtro' => (array) []];
-
-            foreach ($retorno_contas as $contas) {
-                if (array_key_exists('cliente_fornecedor', $contas) == true) {
-                    $filtro_fornecedor['filtro'] = (array) ['_id', '===', $contas['cliente_fornecedor']];
-                    $retorno_cliente = (array) $objeto_cliente_fornecedor->pesquisar($filtro_fornecedor);
-
-                    if (empty($retorno_cliente) == false) {
-                        $contas['pessoa'] = $retorno_cliente;
-                    }
-                }
-
-                array_push($retorno_final, $contas);
-            }
-        }
-
-        return (array) $retorno_final;
+        return (array) $retorno_contas;
     }
 
     /**
@@ -500,6 +488,22 @@ class ContasPagarReceber implements InterfaceModelo
             $dados['transacao'] = (string) $this->transacao;
         }
 
+        if($this->tipo_pagamento != ''){
+            $dados['tipo_pagamento'] = (string) $this->tipo_pagamento;
+        }
+
+        if($this->invoice_url != ''){
+            $dados['invoice_url'] = (string) $this->invoice_url;
+        }
+
+        if($this->bank_slip_url != ''){
+            $dados['bank_slip_url'] = (string) $this->bank_slip_url;
+        }
+
+        if($this->bank_status != ''){
+            $dados['bank_status'] = (string) $this->bank_status;
+        }
+
         $dados['tipo_juro_desconto'] = (bool) $this->tipo_juro_desconto;
         $dados['tipo_conta'] = (bool) $this->tipo_conta;
 
@@ -546,6 +550,10 @@ class ContasPagarReceber implements InterfaceModelo
         $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'tipo_conta', 'o tipo de conta');
         $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'boleto', 'o boleto');
         $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'comprovate', 'o comprovante');
+        $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'tipo_pagamento', 'o tipo de pagamento');
+        $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'invoice_url', 'o link da conta');
+        $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'bank_slip_url', 'o boleto');
+        $texto_diferenca = comparar_campo($texto_diferenca, $dados_atuais, $dados_alteracao, 'bank_status', 'o status no banco');
 
         return (string) $texto_diferenca;
     }

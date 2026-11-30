@@ -3,12 +3,16 @@ require_once 'classes/bancoDeDados.php';
 require_once 'classes/Extenso.php';
 require_once 'classes/CodigoBarras/EAN13.php';
 
+require_once 'integracoes/Assas.php';
+
 require_once 'modelos/ContasPagarReceber.php';
 require_once 'modelos/Empresa.php';
 require_once 'modelos/DocumentosComprovantes.php';
 require_once 'modelos/Usuario.php';
 require_once 'modelos/ContasFornecedores.php';
 require_once 'modelos/ContaPagarReceberHistorico.php';
+require_once 'modelos/Pedidos.php';
+require_once 'modelos/Sistema.php';
 
 include_once 'classes/PHPSpreadsheet/PHPSpreadsheet.php';
 
@@ -81,7 +85,7 @@ function montar_corpo_excell_contas($sheet, $contas, $linha)
     $sheet->getStyle('J' . $linha)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
     if ($contas['status_conta'] == 'VENCIDA' || $contas['status_conta'] == 'AGUARDANDO') {
-
+        $sheet->setCellValue('J' . $linha, (string) '');
     } else {
         $sheet->setCellValue('J' . $linha, (string) convert_date($contas['data_baixa']));
     }
@@ -139,6 +143,79 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
+/**
+ * Rota responsável por gerar a cobrança
+ */
+router_add('gerar_cobranca', function () {
+    $objeto_conta = new ContasPagarReceber();
+    $objeto_usuario = new Usuario();
+    $objeto_assas = new Assas();
+    $objeto_pedido = new Pedidos();
+    $objeto_sistema = new Sistema();
+    $objeto_conta_pagar_receber_historico = new ContaPagarReceberHistorico();
+    $data = new DateTime();
+
+    $data->setDate($data->format('Y'), $data->format('m'), 10);
+    $data->modify('+1 month');
+    $resultado = $data->format('Y-m-d');
+
+    $transacao = (string) (isset($_REQUEST['transacao']) ? (string) $_REQUEST['transacao'] : '');
+    $codigo_empresa = (int) (isset($_REQUEST['codigo_empresa']) ? (int) intval($_REQUEST['codigo_empresa'], 10) : 0);
+    $codigo_usuario = (int) (isset($_REQUEST['codigo_usuario']) ? (int) intval($_REQUEST['codigo_usuario'], 10) : 0);
+
+    $retorno = (bool) false;
+    $mensagem = (string) '';
+    $retorno_sistema = (array) [];
+    $retorno_usuario = (array) [];
+    $retorno_assas = (array) [];
+    $retorno_pedido = (array) [];
+
+    $retorno_conta = (array) $objeto_conta->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['transacao', '==', (string) $transacao]]]]);
+
+    if (empty($retorno_conta) == false) {
+        $retorno_usuario = (array) $objeto_usuario->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_usuario', '==', $retorno_conta['codigo_usuario']]]]]);
+
+        if (empty($retorno_usuario) == false) {
+            if ($retorno_usuario['assas_id'] != null || $retorno_usuario['assas_id'] != '') {
+                $dados = (array) ['customer' => (string) $retorno_usuario['assas_id'], 'billingType' => (string) 'UNDEFINED', 'value' => (float) $retorno_conta['valor_conta'], 'dueDate' => (string) $resultado, 'description' => (string) 'Cobrança gerada através do pedido Nº: ' . $transacao, 'externalReference' => (string) $transacao];
+
+                $retorno_sistema = (array) $objeto_sistema->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_empresa', '==', $codigo_empresa]]]]);
+
+                if (empty($retorno_sistema) == false) {
+                    $retorno_assas = (array) $objeto_assas->criar_cobranca($dados, $retorno_sistema);
+
+                    $conta_update = (array) ['tipo_juro_desconto' => (bool) $retorno_conta['tipo_juro_desconto'], 'tipo_conta' => (bool) $retorno_conta['tipo_conta'], 'tipo_pagamento' => (string) $retorno_assas['billingType'], 'invoice_url' => (string) $retorno_assas['invoiceUrl'], 'bank_slip_url' => (string) $retorno_assas['bankSlipUrl'], 'bank_status' => (string) $retorno_assas['status'], 'codigo_conta_pagar_receber' => (int) $retorno_conta['codigo_conta_pagar_receber'], 'transacao' => (string) $transacao, 'data_vencimento' => $resultado];
+
+                    $retorno = (bool) $objeto_conta->salvar_dados($conta_update);
+
+                    $retorno_pedido = (array) $objeto_pedido->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['transacao', '==', $transacao]]]]);
+
+                    if (empty($retorno_pedido) == false) {
+                        $dados_pedido = (array) ['codigo_pedido' => (int) $retorno_pedido['codigo_pedido'], 'cobranca' => (bool) true, 'tipo_pedido' => (bool) $retorno_pedido['tipo_pedido'], 'transacao' => (string) $transacao];
+                        $retorno = (bool) $objeto_pedido->salvar_dados($dados_pedido);
+
+                        $historico = $objeto_conta_pagar_receber_historico->salvar_dados((array) ['codigo_usuario' => (int) $codigo_usuario, 'codigo_conta_pagar_receber' => (int) $retorno_conta['codigo_conta_pagar_receber'], 'descricao_conta_pagar_receber' => (string) 'Criou a cobrança no banco!']);
+                        $mensagem = (string) 'Cobrança criada com sucesso!';
+                    } else {
+                        $mensagem = (string) 'Pedido não encontrado!';
+                    }
+                } else {
+                    $mensagem = (string) 'Falha ao buscar condigurações de sistema!';
+                }
+            } else {
+                $mensagem = (string) 'Cliente não cadastrado no banco!';
+            }
+        } else {
+            $mensagem = (string) 'Cliente não encontrado!';
+        }
+    } else {
+        $mensagem = (string) 'Conta não encontrada!';
+    }
+
+    echo json_encode(['status' => (bool) $retorno, 'mensagem' => (string) $mensagem], JSON_UNESCAPED_UNICODE);
+    exit;
+});
+
 /** 
  * !Rota responsável por pesquisar apenas uma conta no banco de dados
  */
@@ -146,13 +223,30 @@ router_add('pesquisar_conta', function () {
     $objeto_contas_pagar_receber = new ContasPagarReceber();
 
     $codigo_conta = (int) (isset($_REQUEST['codigo_conta_pagar_receber']) ? (int) intval($_REQUEST['codigo_conta_pagar_receber'], 10) : 0);
-    $filtro = (array) ['filtro' => (array) []];
+
+    $filtro = (array) [];
+    $filtro_conta_recorrente = (array) [];
+
+    $retorno_conta = (array) [];
+    $retorno_conta_recorrente = (array) [];
 
     if ($codigo_conta != 0) {
         $filtro['filtro'] = (array) ['where' => [['codigo_conta_pagar_receber', '=', $codigo_conta]]];
     }
 
-    echo json_encode((array) ['dados' => (array) $objeto_contas_pagar_receber->pesquisar($filtro)], JSON_UNESCAPED_UNICODE);
+    if (empty($filtro) == false) {
+        $retorno_conta = (array) $objeto_contas_pagar_receber->pesquisar($filtro);
+    }
+
+    if (empty($retorno_conta) == false) {
+        $filtro_conta_recorrente = (array) ['filtro' => (array) ['where' => (array) [(array) ['transacao', '==', (string) $retorno_conta['transacao']]]], 'ordenacao' => (array) [(array) ['codigo_conta_pagar_receber', 'ASC']], 'limite' => (int) 0];
+    }
+
+    if (empty($filtro_conta_recorrente) == false) {
+        $retorno_conta_recorrente = (array) $objeto_contas_pagar_receber->pesquisar_todos($filtro_conta_recorrente);
+    }
+
+    echo json_encode((array) ['dados' => (array) $retorno_conta, 'conta_recorrente' => (array) $retorno_conta_recorrente], JSON_UNESCAPED_UNICODE);
     exit;
 });
 
@@ -169,22 +263,23 @@ router_add('gerar_excell', function () {
 
     if ($vencimento_anterior == true) {
         $filtro_montando = (array) [];
-        $filtro = (array) ['filtro' => (array) [], 'ordenacao' => (array) ['data_vencimento' => (bool) true], 'limite' => (int) 0];
+        $filtro = (array) ['filtro' => (array) [], 'ordenacao' => (array) [(array) ['data_vencimento','ASC']], 'limite' => (int) 0];
 
-        $empresa = (string) (isset($_REQUEST['empresa']) ? (string) $_REQUEST['empresa'] : '');
+        $empresa = (int) (isset($_REQUEST['empresa']) ? (int) intval($_REQUEST['empresa'], 10) : 0);
         $data_vencimento = (string) (isset($_REQUEST['data_vencimento_inicio']) ? (string) $_REQUEST['data_vencimento_inicio'] : '');
 
-        if ($empresa != '') {
-            array_push($filtro_montando, ['empresa', '===', model_id($empresa)]);
+        if ($empresa != 0) {
+            array_push($filtro_montando, ['codigo_empresa', '==', $empresa]);
         }
 
         if ($data_vencimento != '') {
             array_push($filtro_montando, ['data_vencimento', '<=', model_date($data_vencimento, '00:00:00')]);
         }
 
-        array_push($filtro_montando, ['status_conta', '===', (string) 'VENCIDA']);
-        $filtro['filtro'] = (array) ['and' => (array) $filtro_montando];
-        $retorno_vencimento_anteriores = (array) $objeto_contas_pagar_receber->pesquisar_todos($filtro);
+        array_push($filtro_montando, ['status_conta', '==', (string) 'VENCIDA']);
+        $filtro['filtro'] = (array) ['where' => (array) $filtro_montando];
+
+        $retorno_vencimentos_anteriores = (array) $objeto_contas_pagar_receber->pesquisar_todos($filtro);
     }
 
     if (empty($retorno_contas) == true) {
@@ -258,9 +353,14 @@ router_add('gerar_excell', function () {
         $sheet->setCellValue('L' . $linha, 'STATUS CONTA');
 
         if ($vencimento_anterior == true) {
-            if (empty($retorno_vencimento_anteriores) == false) {
-                foreach ($retorno_vencimento_anteriores as $contas) {
+            if (empty($retorno_vencimentos_anteriores) == false) {
+                $objeto_usuario = new Usuario();
+
+                foreach ($retorno_vencimentos_anteriores as $contas) {
                     $linha++;
+                    $filtro_usuario = (array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_usuario', '==', $contas['codigo_usuario']]]]];
+
+                    $contas['pessoa'] = (array) $objeto_usuario->pesquisar($filtro_usuario);
                     $sheet = montar_corpo_excell_contas($sheet, $contas, $linha);
                 }
             }
@@ -298,23 +398,6 @@ router_add('pesquisar_contas', function () {
     $objeto_contas_pagar_receber = new ContasPagarReceber();
 
     echo json_encode((array) ['dados' => (array) $objeto_contas_pagar_receber->pesquisar_contas($_REQUEST)], JSON_UNESCAPED_UNICODE);
-    exit;
-});
-
-/** 
- * !Rota responsável por excluir uma conta no banco de dados
- */
-router_add('excluir_conta', function () {
-    $objeto_contas_pagar_receber = new ContasPagarReceber();
-    $filtro = (array) [];
-
-    $codigo_conta = (string) (isset($_REQUEST['codigo_conta']) ? (string) $_REQUEST['codigo_conta'] : '');
-
-    if ($codigo_conta != '') {
-        $filtro['filtro'] = (array) ['_id', '===', model_id($codigo_conta)];
-    }
-
-    echo json_encode((array) ['status' => (bool) $objeto_contas_pagar_receber->deletar_conta((array) $filtro), JSON_UNESCAPED_UNICODE]);
     exit;
 });
 
@@ -655,11 +738,13 @@ router_add('index', function () {
             /** 
              * Função responsável por abrir o módulo de cadastro de contas
              * @param {string} codigo_conta_pagar_receber - código da conta vazio caso não tenha
+             * @param {bool} apenas_visualizar
              */
-            function cadastro_contas(codigo_conta_pagar_receber) {
+            function cadastro_contas(codigo_conta_pagar_receber, apenas_visualizar = false) {
                 window.location.href = sistema.url('/contas_pagar_receber.php', {
                     'rota': 'cadastro_contas',
-                    'codigo_conta_pagar_receber': codigo_conta_pagar_receber
+                    'codigo_conta_pagar_receber': codigo_conta_pagar_receber,
+                    'apenas_visualizar': apenas_visualizar
                 })
             }
 
@@ -890,8 +975,6 @@ router_add('index', function () {
                                     document.querySelector('#nome_conta_input').value = conta.nome_conta;
                                     document.querySelector('#valor_conta').value = sistema.number_format(conta.valor_conta, 2, ',');
                                     document.querySelector('#data_vencimento').value = sistema.retornar_data(conta.data_vencimento, false, 'us');
-
-                                    // console.log(sistema.retornar_data(conta.data_vencimento, false, 'us'));
                                 }
                             });
 
@@ -919,58 +1002,62 @@ router_add('index', function () {
 
                         div_acao.appendChild(botao_div_acao);
 
-                        let botao_boleto = gerar_botao_boleto(conta);
+                        let botao_apenas_visualizar = document.createElement('li');
+                        botao_apenas_visualizar.appendChild(sistema.gerar_a('Visualizar Dados', ['dropdown-item'], function () { cadastro_contas(conta.codigo_conta_pagar_receber, true); }, {}, ['fa-solid', 'fa-eye']));
+                        ul_acao.appendChild(botao_apenas_visualizar);
 
-                        if (botao_boleto.status == true) {
-                            let linha_anexar_boleto = document.createElement('li');
+                        // let botao_boleto = gerar_botao_boleto(conta);
 
-                            if (botao_boleto.botao == 'ANEXAR') {
+                        // if (botao_boleto.status == true) {
+                        //     let linha_anexar_boleto = document.createElement('li');
 
-                                linha_anexar_boleto.appendChild(sistema.gerar_a(
-                                    'Anexar Boleto',
-                                    ['dropdown-item'],
-                                    function () {
-                                        document.querySelector('#codigo_local').value =
-                                            conta.codigo_conta_pagar_receber;
-                                        document.querySelector('#nome_conta_anexo_documentos').value = conta.nome_conta;
-                                    },
-                                    {
-                                        'data-bs-toggle': 'modal',
-                                        'data-bs-target': '#modal_anexar_documentos'
-                                    }, ['fa-solid', 'fa-paperclip']
-                                ));
+                        //     if (botao_boleto.botao == 'ANEXAR') {
 
-                            } else if (botao_boleto.botao == 'BAIXAR') {
+                        //         linha_anexar_boleto.appendChild(sistema.gerar_a(
+                        //             'Anexar Boleto',
+                        //             ['dropdown-item'],
+                        //             function () {
+                        //                 document.querySelector('#codigo_local').value =
+                        //                     conta.codigo_conta_pagar_receber;
+                        //                 document.querySelector('#nome_conta_anexo_documentos').value = conta.nome_conta;
+                        //             },
+                        //             {
+                        //                 'data-bs-toggle': 'modal',
+                        //                 'data-bs-target': '#modal_anexar_documentos'
+                        //             }, ['fa-solid', 'fa-paperclip']
+                        //         ));
 
-                                linha_anexar_boleto.appendChild(
-                                    sistema.gerar_a(
-                                        'Baixar Boleto',
-                                        ['dropdown-item'],
-                                        botao_boleto.funcao, {}, ['fa-solid', 'fa-file-arrow-down']
-                                    )
-                                );
-                            }
+                        //     } else if (botao_boleto.botao == 'BAIXAR') {
 
-                            ul_acao.appendChild(linha_anexar_boleto);
-                        }
+                        //         linha_anexar_boleto.appendChild(
+                        //             sistema.gerar_a(
+                        //                 'Baixar Boleto',
+                        //                 ['dropdown-item'],
+                        //                 botao_boleto.funcao, {}, ['fa-solid', 'fa-file-arrow-down']
+                        //             )
+                        //         );
+                        //     }
 
-                        let botao_comprovante = gerar_botao_comprovante(conta);
+                        //     ul_acao.appendChild(linha_anexar_boleto);
+                        // }
 
-                        if (botao_comprovante.status == true) {
+                        // let botao_comprovante = gerar_botao_comprovante(conta);
 
-                            let linha_comprovante = document.createElement('li');
+                        // if (botao_comprovante.status == true) {
 
-                            if (botao_comprovante.botao == 'COMPROVANTE') {
-                                linha_comprovante.appendChild(sistema.gerar_a('Anexar Comprovante', ['dropdown-item'], botao_comprovante.funcao, {}, ['fa-solid', 'fa-paperclip']), {
-                                    'data-bs-toggle': 'modal',
-                                    'data-bs-target': '#modal_anexar_documentos'
-                                });
-                            } else if (botao_comprovante.botao == 'BAIXAR') {
-                                linha_comprovante.appendChild(sistema.gerar_a('Baixar Comprovante', ['dropdown-item'], botao_comprovante.funcao, {}, ['fa-solid', 'fa-file-arrow-down']));
-                            }
+                        //     let linha_comprovante = document.createElement('li');
 
-                            ul_acao.appendChild(linha_comprovante);
-                        }
+                        //     if (botao_comprovante.botao == 'COMPROVANTE') {
+                        //         linha_comprovante.appendChild(sistema.gerar_a('Anexar Comprovante', ['dropdown-item'], botao_comprovante.funcao, {}, ['fa-solid', 'fa-paperclip']), {
+                        //             'data-bs-toggle': 'modal',
+                        //             'data-bs-target': '#modal_anexar_documentos'
+                        //         });
+                        //     } else if (botao_comprovante.botao == 'BAIXAR') {
+                        //         linha_comprovante.appendChild(sistema.gerar_a('Baixar Comprovante', ['dropdown-item'], botao_comprovante.funcao, {}, ['fa-solid', 'fa-file-arrow-down']));
+                        //     }
+
+                        //     ul_acao.appendChild(linha_comprovante);
+                        // }
 
                         let botao_editar_conta = gerar_botao_editar(conta);
 
@@ -979,6 +1066,18 @@ router_add('index', function () {
                             linha_editar_conta.appendChild(sistema.gerar_a('Editar Conta', ['dropdown-item'], botao_editar_conta.funcao, {}, ['fa-solid', 'fa-pen-to-square']));
 
                             ul_acao.appendChild(linha_editar_conta);
+                        }
+
+                        if (conta.invoice_url != null) {
+                            let li_fatura = document.createElement('li');
+                            li_fatura.appendChild(sistema.gerar_a('Visualizar Fatura', ['dropdown-item'], () => { visualizar_fatura(conta); }, {}, ['fa-solid', 'fa-file-invoice']));
+                            ul_acao.appendChild(li_fatura);
+                        }
+
+                        if (conta.bank_slip_url != null) {
+                            let li_boleto = document.createElement('li');
+                            li_boleto.appendChild(sistema.gerar_a('Visualizar Boleto', ['dropdown-item'], () => { visualizar_boleto(conta); }, {}, ['fa-solid', 'fa-file-invoice']));
+                            ul_acao.appendChild(li_boleto);
                         }
 
                         if (conta.status_conta != 'PAGO' && conta.status_conta != 'CANCELADO') {
@@ -1321,6 +1420,7 @@ router_add('index', function () {
 
             /**
              * Função responsável por marcar a conta como cancelado
+             * @param {object} conta
              */
             async function cancelar_conta(conta) {
                 Swal.fire({
@@ -1343,6 +1443,10 @@ router_add('index', function () {
                 });
             }
 
+            /**
+             * Função responsável por abrir o modal de histórico das contas
+             * @parma {object} conta
+             */
             async function abrir_modal_historico_acoes(conta) {
                 let dados = { 'rota': 'pesquisar_historico_contas', 'codigo_conta': conta.codigo_conta_pagar_receber };
 
@@ -1389,6 +1493,22 @@ router_add('index', function () {
                 });
 
             }
+
+            /**
+             * Função responsável por redirecionar o usuário para a tela onde pode visualizar a fatura do cliente
+             * @param {object} conta
+             */
+            function visualizar_fatura(conta) {
+                window.open(conta.invoice_url, '_blank');
+            }
+
+            /**
+             * Função responsável por redirecionar o usuário para a tela onde pode visualizar o boleto de pagamento da conta.
+             * @param {object} conta
+             */
+            function visualizar_boleto(conta) {
+                window.open(conta.bank_slip_url, '_blank');
+            }
         </script>
 
         <div class="page-wrapper">
@@ -1429,23 +1549,23 @@ router_add('index', function () {
                                 <div class="card-title">Pesquisa de Contas A Pagar Receber</div>
                             </div>
                             <div class="card-body">
-                                <div class="row">
-                                    <div class="col-2">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6 col-xl-2">
                                         <label class="text">Cliente/Fornecedor</label>
                                         <select class="form-control select2" id="cliente_fornecedor">
                                             <option value="">Selecione uma opção</option>
                                         </select>
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-12 col-md-6 col-xl-3">
                                         <label class="text">Nome Conta</label>
                                         <input type="text" class="form-control" id="nome_conta" placeholder="Nome da Conta">
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-12 col-md-6 col-xl-3">
                                         <label class="text">Descrição</label>
                                         <input type="text" class="form-control" id="descricao"
                                             placeholder="Descrição da Conta">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Tipo Conta</label>
                                         <select class="form-control" id="tipo_conta">
                                             <option value="TODOS">TODOS</option>
@@ -1453,7 +1573,7 @@ router_add('index', function () {
                                             <option value="RECEBER">RECEBER</option>
                                         </select>
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Status Conta</label>
                                         <select class="form-control select2" id="status_conta">
                                             <option value="TODOS">TODOS</option>
@@ -1464,56 +1584,60 @@ router_add('index', function () {
                                         </select>
                                     </div>
                                 </div>
-                                <br />
-                                <div class="row">
-                                    <div class="col-2 text-center">
+                                <br>
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Data Cadastro Início</label>
                                         <input type="date" class="form-control" id="data_cadastro_inicio">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Data Cadastro Fim</label>
                                         <input type="date" class="form-control" id="data_cadastro_fim">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Dt. Venci. Início</label>
                                         <input type="date" class="form-control" id="data_vencimento_inicio"
                                             value="<?php echo $data_inicio; ?>">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Data Vencimento Fim</label>
                                         <input type="date" class="form-control" id="data_vencimento_fim"
                                             value="<?php echo $data_fim; ?>">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Dt. baixa Início</label>
                                         <input type="date" class="form-control" id="data_baixa_inicio">
                                     </div>
-                                    <div class="col-2 text-center">
+                                    <div class="col-12 col-md-6 col-xl-2 text-center">
                                         <label class="text">Data Baixa Fim</label>
                                         <input type="date" class="form-control" id="data_baixa_fim">
                                     </div>
                                 </div>
-                                <br />
-                                <div class="row">
-                                    <div class="col-2 text-center push-4">
+                                <br>
+                                <div class="row g-3 align-items-center">
+                                    <div class="col-12 col-md-6 col-xl-4">
                                         <div class="form-check form-switch mb-2">
                                             <input class="form-check-input" type="checkbox" role="switch"
                                                 id="visualizar_vencidas_anteriores">
-                                            <label class="form-check-label" for="visualizar_vencidas_anteriores">Visualizar
-                                                Venc. Anteriores</label>
+                                            <label class="form-check-label" for="visualizar_vencidas_anteriores">
+                                                Visualizar Venc. Anteriores
+                                            </label>
                                         </div>
                                     </div>
-                                    <div class="col-3">
-                                        <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();"><i
-                                                class="fa-solid fa-file-excel"></i> Gerar
-                                            Excell</button>
+                                    <div class="col-12 col-md-6 col-xl-2 ms-xl-auto">
+                                        <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();">
+                                            <i class="fa-solid fa-file-excel"></i>
+                                            Gerar Excel
+                                        </button>
                                     </div>
-                                    <div class="col-3">
-                                        <button class="btn btn-secondary w-100" onclick="pesquisar_contas();"><i
-                                                class="fa-solid fa-search"></i> Pesquisar</button>
+                                    <div class="col-12 col-md-6 col-xl-2">
+                                        <button class="btn btn-secondary w-100" onclick="pesquisar_contas();">
+                                            <i class="fa-solid fa-search"></i>
+                                            Pesquisar
+                                        </button>
                                     </div>
                                 </div>
-                                <br />
+                                <br>
                                 <div class="row">
                                     <div class="col-12">
                                         <div class="table-responsive">
@@ -1532,8 +1656,9 @@ router_add('index', function () {
                                                 </thead>
                                                 <tbody>
                                                     <tr>
-                                                        <td colspan="16" class="text-center">UTILIZE O FILTRO PARA FACILITAR
-                                                            A PESQUISA!</td>
+                                                        <td colspan="8" class="text-center">
+                                                            UTILIZE O FILTRO PARA FACILITAR A PESQUISA!
+                                                        </td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -1553,33 +1678,34 @@ router_add('index', function () {
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
+
                             <input type="hidden" id="codigo_conta_pagar_receber">
                             <input type="hidden" id="tipo_conta_input">
                             <input type="hidden" id="nome_conta_input">
-                            <div class="row">
-                                <div class="col-6 text-center">
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6 text-center">
                                     <label class="text">Valor Conta</label>
                                     <input type="text" class="form-control" id="valor_conta" placeholder="Valor Conta"
                                         sistema-mask="moeda" disabled="true">
                                 </div>
-                                <div class="col-6 text-center">
+                                <div class="col-12 col-md-6 text-center">
                                     <label class="text">Data Vencimento</label>
                                     <input type="date" class="form-control" id="data_vencimento" readonly="true">
                                 </div>
                             </div>
-                            <br />
-                            <div class="row">
-                                <div class="col-3 text-center">
+                            <br>
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Valor Pago</label>
                                     <input type="text" class="form-control" id="valor_pago" sistema-mask="moeda"
                                         placeholder="Valor Pago" onblur="validar_juro_desconto();">
                                 </div>
-                                <div class="col-3 text-center">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Juro/Desconto</label>
                                     <input type="text" class="form-control" id="valor_juro_desconto" sistema-mask="moeda"
-                                        placeholder="Juro/Desconto" sistema-mask="moeda">
+                                        placeholder="Juro/Desconto">
                                 </div>
-                                <div class="col-3 text-center">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Tipo Juro/Desconto</label>
                                     <select class="form-control" id="tipo_juro_desconto">
                                         <option value="">Selecione uma opção</option>
@@ -1587,29 +1713,34 @@ router_add('index', function () {
                                         <option value="0">DESCONTO</option>
                                     </select>
                                 </div>
-                                <div class="col-3 text-center">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Data Baixa</label>
                                     <input type="date" class="form-control" id="data_baixa">
                                 </div>
                             </div>
-                            <br />
-                            <div class="row">
-                                <div class="col-6 text-center">
+                            <br>
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6 text-center">
                                     <label class="text">Conta Movimentação</label>
                                     <select class="form-control" id="conta">
                                         <option value="">Selecione uma opção</option>
                                     </select>
                                 </div>
                             </div>
-                            <br />
-                            <div class="row">
-                                <div class="col-4 push-4">
+                            <br>
+                            <div class="row g-3 justify-content-center">
+                                <div class="col-12 col-md-4">
                                     <button type="button" class="btn btn-danger w-100" data-bs-dismiss="modal"
-                                        aria-label="Close"><i class="fa-solid fa-xmark"></i> Fechar</button>
+                                        aria-label="Close">
+                                        <i class="fa-solid fa-xmark"></i>
+                                        Fechar
+                                    </button>
                                 </div>
-                                <div class="col-4">
-                                    <button class="btn btn-success w-100" onclick="baixar_conta();"><i
-                                            class="fa-solid fa-money-bill-1-wave"></i> Baixar</button>
+                                <div class="col-12 col-md-4">
+                                    <button class="btn btn-success w-100" onclick="baixar_conta();">
+                                        <i class="fa-solid fa-money-bill-1-wave"></i>
+                                        Baixar
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -1689,6 +1820,7 @@ router_add('index', function () {
                                                     <th scope="col">Valor</th>
                                                     <th scope="col">Vencimento</th>
                                                     <th scope="col">Tipo</th>
+                                                    <th scope="col">Ver</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -1707,6 +1839,8 @@ router_add('index', function () {
                                                         } else {
                                                             echo "<td class='text-left text-success fw-bold'>RECEBER</td>";
                                                         }
+
+                                                        echo "<td class='text-center'><a class='btn btn-primary' href='/contas_pagar_receber.php?rota=cadastro_contas&codigo_conta_pagar_receber=" . $contas['codigo_conta_pagar_receber'] . "&apenas_visualizar=true'><i class='fa fa-eye'></i> VER</a></td>";
                                                         echo "</tr>";
                                                     }
                                                 }
@@ -1781,6 +1915,7 @@ router_add('cadastro_contas', function () {
     $data_vencimento = $data->format('Y-m-d');
 
     $codigo_conta_pagar_receber = (int) (isset($_REQUEST['codigo_conta_pagar_receber']) ? (int) (intval($_REQUEST['codigo_conta_pagar_receber'], 10)) : 0);
+    $apenas_visualizar = (bool) (isset($_REQUEST['apenas_visualizar']) ? (bool) filter_var($_REQUEST['apenas_visualizar'], FILTER_VALIDATE_BOOLEAN) : false);
     ?>
             <script>
                 const HOJE = "<?php echo $data_hoje; ?>";
@@ -1789,6 +1924,7 @@ router_add('cadastro_contas', function () {
                 const CODIGO_CONTA_PAGAR_RECEBER = "<?php echo $codigo_conta_pagar_receber; ?>";
                 const TRANSACAO = "<?php echo $transacao; ?>";
                 const CODIGO_USUARIO = <?php echo json_encode($codigo_usuario, JSON_UNESCAPED_UNICODE); ?>;
+                const APENAS_VISUALIZAR = <?php echo json_encode($apenas_visualizar, JSON_UNESCAPED_UNICODE); ?>;
 
                 let QUANTIDADE_PARCELAS_RECORRENTES = 0;
 
@@ -1873,12 +2009,19 @@ router_add('cadastro_contas', function () {
                                     let conta = {};
                                     conta.empresa = EMPRESA;
 
-                                    conta.cliente_fornecedor = document.querySelector('#cliente_fornecedor_' + i).value;
+                                    let tipo_conta = 0;
+                                    let tipo_conta_objeto = document.querySelector("#tipo_conta_" + i).value;
+
+                                    if (tipo_conta_objeto == 'RECEBER') {
+                                        tipo_conta = 1;
+                                    }
+
+                                    conta.cliente_fornecedor = document.querySelector('#cliente_fornecedor').value;
                                     conta.nome_conta = document.querySelector('#nome_conta_' + i).value;
                                     conta.descricao = document.querySelector('#descricao_' + i).value;
                                     conta.valor_conta = document.querySelector('#valor_conta_' + i).value;
                                     conta.data_vencimento = document.querySelector('#data_vencimento_' + i).value;
-                                    conta.tipo_conta = document.querySelector("#tipo_conta_" + i).value;
+                                    conta.tipo_conta = tipo_conta;
                                     conta.conta_fornecedor = document.querySelector('#conta_fornecedor').value;
                                     conta.transacao = transacao;
                                     conta.codigo_usuario = CODIGO_USUARIO;
@@ -1928,45 +2071,6 @@ router_add('cadastro_contas', function () {
                     window.location.href = sistema.url('/contas_pagar_receber.php', {
                         'rota': 'index'
                     });
-                }
-
-                /** 
-                 * Função responsável por montar a tabela de contas recorrentes
-                 */
-                function cadastro_conta_recorrente() {
-                    QUANTIDADE_PARCELAS_RECORRENTES++;
-
-                    let nome_conta = document.querySelector('#nome_conta').value;
-                    let descricao = document.querySelector('#descricao').value;
-                    let valor_conta = document.querySelector('#valor_conta').value;
-                    let valor_pago = document.querySelector('#valor_pago').value;
-                    let valor_juro_desconto = document.querySelector("#valor_juro_desconto").value;
-                    let tipo_juro_desconto = document.querySelector('#tipo_juro_desconto').value;
-                    let data_cadastro = document.querySelector('#data_cadastro').value;
-                    let data_vencimento = document.querySelector('#data_vencimento').value;
-                    let data_baixa = document.querySelector('#data_baixa').value;
-                    let tipo_conta = document.querySelector('#tipo_conta').value;
-                    let status_conta = document.querySelector('#status_conta').value;
-                    let cliente_fornecedor = document.querySelector('#cliente_fornecedor').value;
-
-                    let tabela = document.querySelector("#tabela_contas_recorrentes tbody");
-                    let linha = document.createElement('tr');
-                    let id_linha = 'linha_' + QUANTIDADE_PARCELAS_RECORRENTES;
-
-                    linha.id = id_linha
-
-                    linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('id_parcela_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, QUANTIDADE_PARCELAS_RECORRENTES, ['form-control', 'text-center'], 'text', '', false), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('cliente_fornecedor_' + QUANTIDADE_PARCELAS_RECORRENTES, cliente_fornecedor, ['form-control'], 'text'), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('nome_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, nome_conta, ['form-control'], 'text'), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('descricao_' + QUANTIDADE_PARCELAS_RECORRENTES, descricao, ['form-control'], 'text'), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('tipo_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, tipo_conta, ['form-control', 'text-center'], 'text', '', false), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('valor_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, valor_conta, ['form-control'], 'text'), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('data_vencimento_' + QUANTIDADE_PARCELAS_RECORRENTES, data_vencimento, ['form-control'], 'date'), 'append'));
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_excluir_linha_' + QUANTIDADE_PARCELAS_RECORRENTES, 'EXCLUIR', ['btn', 'btn-danger'], () => {
-                        excluir_linha_tabela_contas_recorrentes(id_linha);
-                    }), 'append'));
-
-                    tabela.appendChild(linha);
                 }
 
                 /** 
@@ -2062,14 +2166,487 @@ router_add('cadastro_contas', function () {
                     });
                 }
 
+                /**
+                 * Função responsável por colocar o nome da conta
+                 */
                 function colocar_nome_conta() {
                     let conta_fornecedor_select = document.querySelector('#conta_fornecedor');
-                    let nome_conta = conta_fornecedor_select.options[conta_fornecedor_select.selectedIndex].text;
+
+                    if (!conta_fornecedor_select) {
+                        return;
+                    }
+
+                    let indice = conta_fornecedor_select.selectedIndex;
+
+                    if (indice < 0 || !conta_fornecedor_select.options[indice]) {
+                        document.querySelector('#nome_conta').value = '';
+                        return;
+                    }
+
+                    let nome_conta = conta_fornecedor_select.options[indice].text;
                     document.querySelector('#nome_conta').value = nome_conta;
+                }
+
+                /**
+                 * Função responsável por abrir o modal perguntando a quantidade de parcelas da conta
+                 */
+                async function cadastro_conta_recorrente() {
+                    Swal.fire({
+                        title: 'Parcelamento da conta',
+                        text: 'Informe a quantidade de parcelas desejada:',
+                        input: 'number',
+                        inputLabel: 'Quantidade de parcelas',
+                        inputPlaceholder: 'Ex: 3',
+                        inputAttributes: {
+                            min: 1,
+                            max: 500,
+                            step: 1
+                        },
+                        showCancelButton: true,
+                        confirmButtonText: 'Continuar',
+                        cancelButtonText: 'Cancelar',
+                        confirmButtonColor: '#3085d6',
+                        cancelButtonColor: '#d33',
+                        inputValidator: (valor) => {
+                            if (!valor || valor < 1 || !Number.isInteger(Number(valor))) {
+                                return 'Informe uma quantidade válida de parcelas!';
+                            }
+                        }
+                    }).then((resultado) => {
+                        if (resultado.isConfirmed) {
+                            let quantidade_parcelas = parseInt(resultado.value);
+                            let validacao = true;
+
+                            let cliente_fornecedor_select = document.querySelector('#cliente_fornecedor');
+                            let conta_fornecedor_select = document.querySelector('#conta_fornecedor');
+                            let valor_conta_input = document.querySelector('#valor_conta');
+
+                            if (cliente_fornecedor_select.value == '') {
+                                validar_campo(cliente_fornecedor_select, document.querySelector('#cliente_fornecedor_validacao'), false, 'Selecione um Cliente/Fornecedor!');
+                            } else {
+                                validar_campo(cliente_fornecedor_select, document.querySelector('#cliente_fornecedor_validacao'), true);
+                            }
+
+                            if (conta_fornecedor_select.value == '') {
+                                validar_campo(conta_fornecedor_select, document.querySelector('#conta_fornecedor_validacao'), false, 'Selecione uma conta!');
+                            } else {
+                                validar_campo(conta_fornecedor_select, document.querySelector('#conta_fornecedor_validacao'), true);
+                            }
+
+                            if (valor_conta_input.value == '') {
+                                validar_campo(valor_conta_input, document.querySelector('#valor_conta_validacao'), false, 'Informe um valor!');
+                            } else {
+                                validar_campo(valor_conta_input, document.querySelector('#valor_conta_validacao'), true);
+                            }
+
+                            if (validacao == true) {
+                                montar_tabela_contas_recorrentes(quantidade_parcelas);
+                            }
+                        }
+                    });
+                }
+
+                /**
+                 * Função responsável por montar a tabela de contas recorrentes com os dados que estão sendo apresentados na tela.
+                 * @param {int} parcelas
+                 */
+                async function montar_tabela_contas_recorrentes(parcelas) {
+                    for (let contador = 1; contador <= parcelas; contador++) {
+                        QUANTIDADE_PARCELAS_RECORRENTES++;
+
+                        let data_vencimento_calcular = document.querySelector('#data_cadastro').value;
+
+                        let quantidade_dias = contador * 30;
+                        let data_vencimento = adicionar_dias(data_vencimento_calcular, quantidade_dias);
+
+                        let nome_conta = document.querySelector('#nome_conta').value;
+                        let descricao = 'Parcela ' + contador + '/' + parcelas + ' ' + document.querySelector('#descricao').value;
+                        let valor_conta = document.querySelector('#valor_conta').value;
+                        let valor_pago = document.querySelector('#valor_pago').value;
+                        let valor_juro_desconto = document.querySelector("#valor_juro_desconto").value;
+                        let tipo_juro_desconto = document.querySelector('#tipo_juro_desconto').value;
+                        let data_cadastro = document.querySelector('#data_cadastro').value;
+                        let data_baixa = document.querySelector('#data_baixa').value;
+                        let status_conta = document.querySelector('#status_conta').value;
+
+                        let cliente_fornecedor_select = document.querySelector('#cliente_fornecedor');
+                        let cliente_fornecedor = cliente_fornecedor_select.options[cliente_fornecedor_select.selectedIndex].text;
+
+                        let tipo_conta_select = document.querySelector('#tipo_conta').value;
+                        let tipo_conta = 'PAGAR';
+
+                        if (tipo_conta_select == 1) {
+                            tipo_conta = 'RECEBER';
+                        }
+
+                        let tabela = document.querySelector("#tabela_contas_recorrentes tbody");
+                        let linha = document.createElement('tr');
+                        let id_linha = 'linha_' + QUANTIDADE_PARCELAS_RECORRENTES;
+
+                        linha.id = id_linha;
+
+                        linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('id_parcela_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, QUANTIDADE_PARCELAS_RECORRENTES, ['form-control', 'text-center'], 'text', '', false), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('cliente_fornecedor_' + QUANTIDADE_PARCELAS_RECORRENTES, cliente_fornecedor, ['form-control'], 'text', '', false), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('nome_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, nome_conta, ['form-control'], 'text', '', false), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('descricao_' + QUANTIDADE_PARCELAS_RECORRENTES, descricao, ['form-control'], 'text'), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center', 'disabled'], sistema.gerar_input('tipo_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, tipo_conta, ['form-control', 'text-center'], 'text', '', false), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('valor_conta_' + QUANTIDADE_PARCELAS_RECORRENTES, valor_conta, ['form-control'], 'text'), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_input('data_vencimento_' + QUANTIDADE_PARCELAS_RECORRENTES, data_vencimento, ['form-control'], 'date'), 'append'));
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_excluir_linha_' + QUANTIDADE_PARCELAS_RECORRENTES, 'EXCLUIR', ['btn', 'btn-danger'], () => {
+                            excluir_linha_tabela_contas_recorrentes(id_linha);
+                        }), 'append'));
+
+                        tabela.appendChild(linha);
+                    }
+                }
+
+                /**
+                 * Função responsável por pesquisar a conta e colocar informações nos campos correspondentes
+                 */
+                function pesquisar_conta() {
+                    sistema.request.post('/contas_pagar_receber.php', {
+                        'rota': 'pesquisar_conta',
+                        'codigo_conta_pagar_receber': CODIGO_CONTA_PAGAR_RECEBER
+                    }, async function (retorno) {
+                        let conta = retorno.dados;
+
+                        let cliente_fornecedor = $('#cliente_fornecedor');
+
+                        cliente_fornecedor.val(String(conta.codigo_usuario)).trigger('change');
+
+                        let tipo_conta = $('#tipo_conta');
+
+                        if (conta.tipo_conta == true) {
+                            tipo_conta.val(String('1')).trigger('change');
+                        } else {
+                            tipo_conta.val(String('0')).trigger('change');
+                        }
+
+                        let conta_status = $('#status_conta');
+                        conta_status.val(String(conta.status_conta)).trigger('change');
+
+                        let contas = await pesquisar_contas_fornecedor();
+
+                        document.querySelector('#nome_conta').value = conta.nome_conta;
+                        document.querySelector('#descricao').value = conta.descricao;
+                        document.querySelector('#tipo_juro_desconto').value = conta.tipo_juro_desconto;
+                        document.querySelector('#data_cadastro').value = sistema.retornar_data(conta.data_cadastro, false, 'us');
+                        document.querySelector('#data_vencimento').value = sistema.retornar_data(conta.data_vencimento, false, 'us');
+
+                        if (conta.valor_conta != 0) {
+                            document.querySelector('#valor_conta').value = sistema.number_format(conta.valor_conta);
+                        }
+
+                        if (conta.valor_pago != 0) {
+                            document.querySelector('#valor_pago').value = sistema.number_format(conta.valor_pago);
+                        }
+
+                        if (conta.valor_juro_desconto != 0) {
+                            document.querySelector('#valor_juro_desconto').value = sistema.number_format(conta.valor_juro_desconto);
+                        }
+
+                        if (conta.status_conta != 'AGUARDANDO' && conta.status_conta != 'VENCIDO') {
+                            document.querySelector('#data_baixa').value = sistema.retornar_data(conta.data_baixa, false, 'us');
+                        }
+
+                        if (conta.hasOwnProperty('transacao') == true) {
+                            document.querySelector('#transacao').value = conta.transacao;
+                        }
+
+                        let conta_recorrente = retorno.conta_recorrente;
+
+                        let valor_total = 0;
+                        let valor_total_pago = 0;
+                        let valor_juro_desconto = 0;
+
+                        let conta_fornecedor = $('#conta_fornecedor');
+                        conta_fornecedor.val(String(conta.codigo_conta_fornecedor)).trigger('change');
+
+                        if (conta_recorrente.length >= 2) {
+                            barra_progresso('Montando tabela conta recorrente...');
+
+                            let conta_recorrente_edicao = document.querySelector('#conta_recorrente_edicao');
+                            let tamanho_retorno = conta_recorrente.length;
+                            let index = 0;
+                            let tabela_conta_recorrente_edicao = document.querySelector('#tabela_conta_recorrente_edicao tbody');
+
+                            conta_recorrente_edicao.style.display = 'block';
+                            tabela_conta_recorrente_edicao = sistema.remover_linha_tabela(tabela_conta_recorrente_edicao);
+
+                            function processar_item() {
+                                if (index >= tamanho_retorno) {
+                                    let linha = document.createElement('tr');
+
+                                    linha.appendChild(sistema.gerar_td(['text-center'], 'valores Totais:', 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(valor_total), 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(valor_total_pago), 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(valor_juro_desconto), 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center'], '', 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center'], '', 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center'], '', 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center'], '', 'inner'));
+
+                                    tabela_conta_recorrente_edicao.appendChild(linha);
+
+                                    Swal.close();
+                                    return;
+                                }
+
+                                let parcela = conta_recorrente[index];
+
+                                valor_total = valor_total + parseFloat(parcela.valor_conta);
+
+                                if (parcela.valor_pago != null || parcela.valor_pago != 0) {
+                                    valor_total_pago = valor_total_pago + parseFloat(parcela.valor_pago);
+                                }
+
+                                if (parcela.valor_juro_desconto != null || parcela.valor_juro_desconto != 0) {
+                                    if (parcela.tipo_juro_desconto == false) {
+                                        valor_juro_desconto = valor_juro_desconto + parseFloat(parcela.valor_juro_desconto);
+                                    } else {
+                                        valor_juro_desconto = valor_juro_desconto - parseFloat(parcela.valor_juro_desconto);
+                                    }
+                                }
+
+                                let linha = document.createElement('tr');
+
+                                linha.appendChild(sistema.gerar_td(['text-start'], parcela.descricao, 'inner'));
+
+                                if (parcela.valor_pago != null || parcela.valor_pago != 0) {
+                                    if (parcela.status_conta == 'AGUARDANDO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(parcela.valor_conta), 'inner'));
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(parcela.valor_pago), 'inner'));
+                                    } else if (parcela.status_conta == 'PAGO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-success'], sistema.number_format(parcela.valor_conta), 'inner'));
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-success'], sistema.number_format(parcela.valor_pago), 'inner'));
+                                    } else if (parcela.status_conta == 'CANCELADO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-warning'], sistema.number_format(parcela.valor_conta), 'inner'));
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-warning'], sistema.number_format(parcela.valor_pago), 'inner'));
+                                    } else {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-danger'], sistema.number_format(parcela.valor_conta), 'inner'));
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-danger'], sistema.number_format(parcela.valor_pago), 'inner'));
+                                    }
+                                } else {
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], sistema.number_format(parcela.valor_conta), 'inner'));
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], '0,00', 'inner'));
+                                }
+
+                                if (parcela.valor_juro_desconto != null || parcela.valor_juro_desconto != 0) {
+                                    if (parcela.tipo_juro_desconto == true) {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-success'], sistema.number_format(parcela.valor_juro_desconto), 'inner'));
+                                    } else {
+                                        linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold', 'text-danger'], sistema.number_format(parcela.valor_juro_desconto), 'inner'));
+                                    }
+                                } else {
+                                    linha.appendChild(sistema.gerar_td(['text-center', 'fw-bold'], '0,00', 'inner'));
+                                }
+
+                                linha.appendChild(sistema.gerar_td(['text-center'], sistema.retornar_data(parcela.data_vencimento), 'inner'));
+
+                                if (parcela.status_conta != 'AGUARDANDO') {
+                                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.retornar_data(parcela.data_baixa), 'inner'));
+                                } else {
+                                    linha.appendChild(sistema.gerar_td(['text-start'], '', 'inner'));
+                                }
+
+                                if (parcela.tipo_conta == false) {
+                                    if (parcela.status_conta == 'AGUARDANDO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'PAGAR | AGUARDANDO', ['btn', 'btn-outline-secondary'], function tipo_conta() { }), 'append'));
+                                    } else if (parcela.status_conta == 'PAGO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'PAGAR | PAGO', ['btn', 'btn-outline-success'], function tipo_conta() { }), 'append'));
+                                    } else if (parcela.status_conta == 'CANCELADO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'PAGAR | CANCELADO', ['btn', 'btn-outline-warning'], function tipo_conta() { }), 'append'));
+                                    } else if (parcela.status_conta == 'VENCIDA' || conta.status_conta == 'VENCIDO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'PAGAR | VENCIDA', ['btn', 'btn-outline-danger'], function tipo_conta() { }), 'append'));
+                                    }
+                                } else {
+                                    if (parcela.status_conta == 'AGUARDANDO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'RECEBER | AGUARDANDO', ['btn', 'btn-outline-secondary'], function imprimir_conta_botao() {
+                                        }), 'append'));
+                                    } else if (parcela.status_conta == 'PAGO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'RECEBER | PAGO', ['btn', 'btn-outline-success'], function tipo_conta() { }), 'append'));
+                                    } else if (parcela.status_conta == 'CANCELADO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'RECEBER | CANCELADO', ['btn', 'btn-outline-warning'], function tipo_conta() { }), 'append'));
+                                    } else if (parcela.status_conta == 'VENCIDA' || conta.status_conta == 'VENCIDO') {
+                                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_tipo_conta_' + parcela.codigo_conta_pagar_receber, 'RECEBER | VENCIDA', ['btn', 'btn-outline-danger'], function imprimir_conta_botao() {
+                                        }), 'append'));
+                                    }
+                                }
+
+                                if(APENAS_VISUALIZAR == false){
+                                    let div_acao = document.createElement('div');
+                                    let botao_div_acao = document.createElement('button');
+                                    let ul_acao = document.createElement('ul');
+    
+                                    div_acao.classList.add('dropdown');
+    
+                                    botao_div_acao.classList.add('btn');
+                                    botao_div_acao.setAttribute('data-bs-toggle', 'dropdown');
+                                    botao_div_acao.setAttribute('aria-expanded', false);
+                                    botao_div_acao.style.width = '40px';
+                                    botao_div_acao.style.height = '40px';
+                                    botao_div_acao.style.fontSize = '24px';
+                                    botao_div_acao.innerHTML = '⋮';
+    
+                                    ul_acao.classList.add('dropdown-menu');
+                                    ul_acao.setAttribute('aria-labelledby', 'Menu Conta');
+    
+                                    div_acao.appendChild(botao_div_acao);
+    
+                                    let botao_editar_conta = gerar_botao_editar(parcela);
+    
+                                    if (botao_editar_conta.status == true) {
+                                        let linha_editar_conta = document.createElement('li');
+                                        linha_editar_conta.appendChild(sistema.gerar_a('Editar Conta', ['dropdown-item'], botao_editar_conta.funcao, {}, ['fa-solid', 'fa-pen-to-square']));
+    
+                                        ul_acao.appendChild(linha_editar_conta);
+                                    }
+    
+                                    if (parcela.status_conta != 'PAGO' && parcela.status_conta != 'CANCELADO') {
+                                        let li_cancelar_conta = document.createElement('li');
+                                        li_cancelar_conta.appendChild(sistema.gerar_a('Cancelar Conta', ['dropdown-item'], () => { cancelar_conta(parcela); }, {}, ['fa-solid', 'fa-ban']));
+                                        ul_acao.appendChild(li_cancelar_conta);
+                                    }
+    
+    
+                                    let li_historico_acoes = document.createElement('li');
+                                    li_historico_acoes.appendChild(sistema.gerar_a('Histórico', ['dropdown-item'], () => { abrir_modal_historico_acoes(parcela); }, {}, ['fa-solid', 'fa-clock-rotate-left']));
+                                    ul_acao.appendChild(li_historico_acoes);
+    
+                                    div_acao.appendChild(ul_acao);
+    
+                                    linha.appendChild(sistema.gerar_td(['text-center'], div_acao, 'append'));
+    
+                                }
+                                
+                                tabela_conta_recorrente_edicao.appendChild(linha);
+                                atualizar_barra_progresso(index, tamanho_retorno, document.querySelector('#barra_progresso'), document.querySelector('#texto_progresso'));
+
+                                index++;
+                                setTimeout(processar_item, 1);
+                            }
+
+                            processar_item();
+                        }
+                    });
+                }
+
+                /**
+             * Função responsável por abrir o modal de histórico das contas
+             * @parma {object} conta
+             */
+                async function abrir_modal_historico_acoes(conta) {
+                    let dados = { 'rota': 'pesquisar_historico_contas', 'codigo_conta': conta.codigo_conta_pagar_receber };
+
+                    sistema.request.post('/conta_pagar_receber_historico.php', dados, function (retorno) {
+                        let historicos = retorno.dados;
+                        let tamanho_retorno = historicos.length;
+                        tabela = document.querySelector('#tabela_historico_contas tbody');
+                        let index = 0;
+
+                        if (tamanho_retorno == 0) {
+                            Swal.fire({ icon: 'warning', title: 'Conta não possui histórico!' });
+                            return;
+                        } else {
+                            tabela = sistema.remover_linha_tabela(tabela);
+
+                            function processar_item() {
+                                if (index >= tamanho_retorno) {
+                                    let modal = new bootstrap.Modal(document.querySelector('#modal_historico_acoes'));
+                                    modal.show();
+
+                                    return;
+                                }
+
+                                let historico = historicos[index];
+                                let linha = document.createElement('tr');
+
+                                let imagem = document.createElement('img');
+                                imagem.src = historico.avatar;
+                                imagem.classList.add('avatar-md');
+                                imagem.classList.add('rounded-circle');
+
+                                linha.appendChild(sistema.gerar_td(['text-center'], imagem, 'append'));
+                                linha.appendChild(sistema.gerar_td(['text-center'], historico.nome_usuario, 'inner'));
+                                linha.appendChild(sistema.gerar_td(['text-center'], historico.data_hora, 'inner'));
+                                linha.appendChild(sistema.gerar_td(['text-left'], historico.descricao, 'inner'));
+
+                                tabela.appendChild(linha);
+                                index++;
+                                setTimeout(processar_item, 1);
+                            }
+
+                            processar_item();
+                        }
+                    });
+
+                }
+
+                /**
+             * Função responsável por validar se irá aparecer o botão de editar a conta ou não.
+             */
+                function gerar_botao_editar(conta) {
+                    if (conta.status_conta == 'PAGO') {
+                        return { status: false };
+                    } else {
+                        return {
+                            status: true, funcao: function () {
+                                window.location.href = sistema.url('/contas_pagar_receber.php', {
+                                    'rota': 'cadastro_contas',
+                                    'codigo_conta_pagar_receber': conta.codigo_conta_pagar_receber
+                                })
+                            }
+                        };
+                    }
+                }
+
+                /**
+             * Função responsável por marcar a conta como cancelado
+             * @param {object} conta
+             */
+                async function cancelar_conta(conta) {
+                    Swal.fire({
+                        title: "Confirma Cancelamento?",
+                        text: "Confirma o cancelamento da conta!",
+                        icon: "question",
+                        showCancelButton: true,
+                        confirmButtonColor: "#3085d6",
+                        cancelButtonColor: "#d33",
+                        confirmButtonText: "Sim, Cancelar",
+                        cancelButtonText: 'Não, Fechar!'
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            let dados = { 'rota': 'cancelar_conta', 'codigo_conta_pagar_receber': conta.codigo_conta_pagar_receber, 'status_conta': 'CANCELADO', 'codigo_usuario': CODIGO_USUARIO, 'transacao': conta.transacao };
+
+                            sistema.request.post('/contas_pagar_receber.php', dados, function (retorno) {
+                                validar_retorno(retorno, '/contas_pagar_receber.php', 0, 'cadastro_contas&codigo_conta_pagar_receber=' + CODIGO_CONTA_PAGAR_RECEBER);
+                            });
+                        }
+                    });
                 }
             </script>
             <div class="page-wrapper">
                 <div class="content">
+                    <?php
+                    if ($apenas_visualizar == true) {
+                        ?>
+                        <div class="d-flex d-block align-items-center justify-content-between flex-warp gap-3 mb-3"
+                            id="botao_voltar_apenas_visualizar">
+                            <div>
+                                <h6>Contas A Pagar E Receber Cadastro</h6>
+                            </div>
+                            <div class="d-flex my-xl-auto right-content align-items-center flex-wrap gap-2">
+                                <div class="dropdown">
+                                    <button class="btn btn-danger d-flex align-items-center justify-content-center"
+                                        onclick="voltar();">
+                                        <i class="fa-solid fa-circle-arrow-left"></i> Voltar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <?php
+                    }
+                    ?>
                     <div class="row">
                         <div class="col-xl-12">
                             <div class="card">
@@ -2077,47 +2654,54 @@ router_add('cadastro_contas', function () {
                                     <div class="card-title">Cadastro de Contas A Pagar E Receber</div>
                                 </div>
                                 <div class="card-body">
+
                                     <input type="hidden" class="form-control text-uppercase" id="nome_conta"
                                         placeholder="Nome da Conta">
-                                    <div class="row">
-                                        <div class="col-3 text-center">
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Cliente/Fornecedor</label>
                                             <select class="form-control select2" id="cliente_fornecedor"
                                                 onchange="pesquisar_contas_fornecedor();">
                                                 <option value="">Selecione uma opção</option>
                                             </select>
+                                            <div class="invalid-feedback" id="cliente_fornecedor_validacao">Selecione uma
+                                                conta!</div>
                                         </div>
-                                        <div class="col-3 text-center">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Nome Conta</label>
                                             <select class="form-control select2" id="conta_fornecedor"
                                                 onchange="colocar_nome_conta();">
                                                 <option value="">Selecione Uma Opção</option>
                                             </select>
+                                            <div class="invalid-feedback" id="conta_fornecedor_validacao">Selecione uma
+                                                conta!</div>
                                         </div>
-                                        <div class="col-6 text-center">
+                                        <div class="col-12 col-md-12 col-xl-6 text-center">
                                             <label class="text">Descrição</label>
                                             <input type="text" class="form-control text-uppercase" id="descricao"
                                                 placeholder="Descrição da Conta">
                                         </div>
                                     </div>
-                                    <br />
-                                    <div class="row">
-                                        <div class="col-3 text-center">
+                                    <br>
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Valor Conta</label>
                                             <input type="text" class="form-control" id="valor_conta"
                                                 placeholder="Valor Conta" sistema-mask="moeda">
+                                            <div class="invalid-feedback" id="valor_conta_validacao">Selecione uma conta!
+                                            </div>
                                         </div>
-                                        <div class="col-3 tex-center">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Valor Pago</label>
                                             <input type="text" class="form-control" id="valor_pago" placeholder="Valor pago"
                                                 sistema-mask="moeda">
                                         </div>
-                                        <div class="col-3 text-center">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Valor Juro/Desconto</label>
                                             <input type="text" class="form-control" id="valor_juro_desconto"
                                                 placeholder="Valor Juro/Desconto" sistema-mask="moeda">
                                         </div>
-                                        <div class="col-3 text-center">
+                                        <div class="col-12 col-md-6 col-xl-3 text-center">
                                             <label class="text">Tipo Juro/Desconto</label>
                                             <select class="form-control select2" id="tipo_juro_desconto">
                                                 <option value="">Selecione uma opção</option>
@@ -2126,31 +2710,31 @@ router_add('cadastro_contas', function () {
                                             </select>
                                         </div>
                                     </div>
-                                    <br />
-                                    <div class="row">
-                                        <div class="col-4 text-center">
+                                    <br>
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Data Cadastro</label>
                                             <input type="date" class="form-control" id="data_cadastro">
                                         </div>
-                                        <div class="col-4 text-center">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Data Vencimento</label>
                                             <input type="date" class="form-control" id="data_vencimento">
                                         </div>
-                                        <div class="col-4 text-center">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Data Baixa</label>
                                             <input type="date" class="form-control" id="data_baixa">
                                         </div>
                                     </div>
-                                    <br />
-                                    <div class="row">
-                                        <div class="col-4 text-center">
+                                    <br>
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Tipo Conta</label>
                                             <select class="form-control select2" id="tipo_conta">
                                                 <option value="0">PAGAR</option>
                                                 <option value="1">RECEBER</option>
                                             </select>
                                         </div>
-                                        <div class="col-4 text-center">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Status Conta</label>
                                             <select class="form-control select2" id="status_conta">
                                                 <option value="AGUARDANDO">AGUARDANDO</option>
@@ -2159,27 +2743,41 @@ router_add('cadastro_contas', function () {
                                                 <option value="VENCIDA">VENCIDA</option>
                                             </select>
                                         </div>
-                                        <div class="col-4 text-center">
+                                        <div class="col-12 col-md-6 col-xl-4 text-center">
                                             <label class="text">Transação</label>
                                             <input type="text" class="form-control" id="transacao">
                                         </div>
                                     </div>
-                                    <br />
-                                    <div class="row">
-                                        <div class="col-3 push-9">
-                                            <button class="btn btn-primary w-100 bg-lg"
-                                                onclick="cadastro_conta_recorrente();"><i
-                                                    class="fa-solid fa-arrows-rotate"></i> CONTA RECORRENTE</button>
+                                    <br>
+                                    <div id="botao_adicionar_conta_recorrente" style="display: none;">
+                                        <div class="col-12 col-md-6 col-xl-4 ms-auto text-end">
+                                            <strong>Conta recorrente</strong> informe o valor da parcela no campo
+                                            <strong>valor
+                                                da conta</strong>.
                                         </div>
+                                        <br />
+                                        <div class="row g-3 justify-content-end">
+                                            <div class="col-12 col-md-6 col-xl-3">
+                                                <button class="btn btn-primary w-100 bg-lg"
+                                                    onclick="cadastro_conta_recorrente();">
+                                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                                    CONTA RECORRENTE
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <br>
                                     </div>
-                                    <br />
-                                    <?php include_once 'includes/botao_cadastro.php'; ?>
+                                    <?php
+                                    if ($apenas_visualizar == false) {
+                                        include_once 'includes/botao_cadastro.php';
+                                    }
+                                    ?>
                                 </div>
                             </div>
                         </div>
                     </div>
                     <br />
-                    <div class="row">
+                    <div class="row" id="conta_recorrente_tabela" style="display: none;">
                         <div class="col-xl-12">
                             <div class="card">
                                 <div class="card-header">
@@ -2213,6 +2811,75 @@ router_add('cadastro_contas', function () {
                             </div>
                         </div>
                     </div>
+                    <div class="row" id="conta_recorrente_edicao" style="display: none;">
+                        <div class="col-xl-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <div class="card-title">Conta Recorrente</div>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-12">
+                                            <div class="table-responsive">
+                                                <table class="table table-nowrap text-nowrap table-hover"
+                                                    id="tabela_conta_recorrente_edicao">
+                                                    <thead>
+                                                        <tr class="text-center">
+                                                            <th>Descrição</th>
+                                                            <th>Valor</th>
+                                                            <th>Valor Pago</th>
+                                                            <th>Juro/Desconto</th>
+                                                            <th>Vencimento</th>
+                                                            <th>Baixa</th>
+                                                            <th>Status</th>
+                                                            <?php
+                                                            if($apenas_visualizar == false){
+                                                                echo '<th>Ação</th>';
+                                                            }
+                                                            ?>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody></tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal fade" id="modal_historico_acoes" role="dialog" aria-labelledby="myLargeModalLabel"
+                    aria-hidden="true">
+                    <div class="modal-dialog modal-xl modal-dialog-centered">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h4 class="modal-title" id="historico_aoces_label">Histórico de Ações</h4>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="table-responsive">
+                                            <table class="table table-nowrap text-nowrap table-hover"
+                                                id="tabela_historico_contas">
+                                                <thead>
+                                                    <tr class="text-center">
+                                                        <th scope="col">AVATAR</th>
+                                                        <th scope="col">USUÁRIO</th>
+                                                        <th scope="col">DATA</th>
+                                                        <th scope="col">AÇÃO</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <script>
                     window.onload = async () => {
@@ -2223,61 +2890,13 @@ router_add('cadastro_contas', function () {
                         document.querySelector('#transacao').value = TRANSACAO;
 
                         if (CODIGO_CONTA_PAGAR_RECEBER != 0) {
-                            sistema.request.post('/contas_pagar_receber.php', {
-                                'rota': 'pesquisar_conta',
-                                'codigo_conta_pagar_receber': CODIGO_CONTA_PAGAR_RECEBER
-                            }, async function (retorno) {
-                                let conta = retorno.dados;
+                            pesquisar_conta();
+                        } else {
+                            let bota_adicionar_conta_recorrente = document.querySelector('#botao_adicionar_conta_recorrente');
+                            let conta_recorrente_tabela = document.querySelector('#conta_recorrente_tabela');
 
-                                let cliente_fornecedor = $('#cliente_fornecedor');
-
-                                cliente_fornecedor
-                                    .val(String(conta.codigo_usuario))
-                                    .trigger('change');
-
-                                let contas = await pesquisar_contas_fornecedor();
-
-                                let conta_fornecedor = $('#conta_fornecedor');
-                                conta_fornecedor.val(String(conta.codigo_conta_fornecedor)).trigger('change');
-
-                                let tipo_conta = $('#tipo_conta');
-
-                                if (conta.tipo_conta == true) {
-                                    tipo_conta.val(String('1')).trigger('change');
-                                } else {
-                                    tipo_conta.val(String('0')).trigger('change');
-                                }
-
-                                let conta_status = $('#status_conta');
-                                conta_status.val(String(conta.status_conta)).trigger('change');
-
-                                document.querySelector('#nome_conta').value = conta.nome_conta;
-                                document.querySelector('#descricao').value = conta.descricao;
-                                document.querySelector('#tipo_juro_desconto').value = conta.tipo_juro_desconto;
-                                document.querySelector('#data_cadastro').value = sistema.retornar_data(conta.data_cadastro, false, 'us');
-                                document.querySelector('#data_vencimento').value = sistema.retornar_data(conta.data_vencimento, false, 'us');
-
-                                if (conta.valor_conta != 0) {
-                                    document.querySelector('#valor_conta').value = sistema.number_format(conta.valor_conta);
-                                }
-
-                                if (conta.valor_pago != 0) {
-                                    document.querySelector('#valor_pago').value = sistema.number_format(conta.valor_pago);
-                                }
-
-                                if (conta.valor_juro_desconto != 0) {
-                                    document.querySelector('#valor_juro_desconto').value = sistema.number_format(conta.valor_juro_desconto);
-                                }
-
-                                if (conta.status_conta != 'AGUARDANDO' && conta.status_conta != 'VENCIDO') {
-                                    document.querySelector('#data_baixa').value = sistema.retornar_data(conta.data_baixa, false, 'us');
-                                }
-
-                                if (conta.hasOwnProperty('transacao') == true) {
-                                    document.querySelector('#transacao').value = conta.transacao;
-                                }
-
-                            });
+                            botao_adicionar_conta_recorrente.style.display = 'block';
+                            conta_recorrente_tabela.style.display = 'block';
                         }
                     }
                 </script>
@@ -2311,16 +2930,16 @@ router_add('contas_fornecedores', function () {
                                 let status_valor = 1;
                                 let status_conta = $('#status_conta');
                                 let fornecedor = $('#fornecedor');
-    
+
                                 document.querySelector('#nome_conta').value = conta.nome_conta;
                                 document.querySelector('#descricao_conta').value = conta.descricao_conta;
-    
+
                                 if (conta.status_conta == false) {
                                     status_valor = 0
                                 }
-    
+
                                 document.querySelector('#data_cadastro').value = sistema.retornar_data(conta.data_cadastro, false, 'us');
-    
+
                                 fornecedor.val(String(conta.codigo_usuario)).trigger('change');
                                 status_conta.val(String(status_valor)).trigger('change');
 
@@ -2341,16 +2960,16 @@ router_add('contas_fornecedores', function () {
                             }, (retorno) => {
                                 let fornecedores = retorno.dados;
                                 let tamanho_retorno = fornecedores.length;
-    
+
                                 if (tamanho_retorno > 0) {
                                     let select = document.querySelector('#fornecedor');
-    
+
                                     sistema.each(fornecedores, (index, fornecedor) => {
                                         select.appendChild(sistema.gerar_option(fornecedor.codigo_usuario, fornecedor.nome_usuario));
                                     });
 
                                     resolve(fornecedores);
-                                }else{
+                                } else {
                                     resolve([]);
                                 }
                             });
@@ -2648,7 +3267,8 @@ router_add('contas_fornecedores_pesquisa', function () {
                                             <div class="row">
                                                 <div class="col-3 push-9">
                                                     <button class="btn btn-secondary w-100"
-                                                        onclick="pesquisar_contas_fornecedores();"><i class="fa-solid fa-search"></i> PESQUISAR</button>
+                                                        onclick="pesquisar_contas_fornecedores();"><i
+                                                            class="fa-solid fa-search"></i> PESQUISAR</button>
                                                 </div>
                                             </div>
                                             <br />

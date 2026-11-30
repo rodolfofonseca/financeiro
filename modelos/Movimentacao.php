@@ -92,7 +92,7 @@ class Movimentacao implements InterfaceModelo
                 }
 
                 $resultado_conta = arredondar($conta_atual['saldo_conta'], '-', $this->valor_lancamento, 2);
-                
+
                 $array_update_conta_atual = (array) ['codigo_empresa' => (int) $this->empresa, 'codigo_conta' => (int) $conta_atual['codigo_conta'], 'valor_lancamento' => (float) $this->valor_lancamento, 'tipo_lancamento' => (bool) false, 'data_lancamento' => (string) model_date(), 'descricao' => (string) $this->descricao, 'comprovante' => (bool) false, 'transferencia' => (bool) true];
                 $retorno = (bool) model_insert((string) $this->tabela(), (array) $array_update_conta_atual);
 
@@ -176,12 +176,12 @@ class Movimentacao implements InterfaceModelo
             array_push($filtro_montando, ['codigo_conta', '=', $conta]);
         }
 
-        if($tipo_lancamento != 'TODOS'){
-            if($tipo_lancamento == 'CREDITO'){
+        if ($tipo_lancamento != 'TODOS') {
+            if ($tipo_lancamento == 'CREDITO') {
                 array_push($filtro_montando, ['tipo_lancamento', '=', (bool) true]);
-            }else if($tipo_lancamento == 'DEBITO'){
+            } else if ($tipo_lancamento == 'DEBITO') {
                 array_push($filtro_montando, ['tipo_lancamento', '=', (bool) false]);
-            }else{
+            } else {
                 array_push($filtro_montando, ['transferencia', '=', (bool) true]);
             }
         }
@@ -236,6 +236,18 @@ class Movimentacao implements InterfaceModelo
         // }
 
         return (bool) false;
+    }
+
+    /**
+     * Função responsável por montar o relatório de movimentação das entradas e saídas dos últimos 60 dias
+     * @param mixed $codigo_empresa
+     * @return array
+     */
+    public function relatorio_movimentacao_diaria($codigo_empresa)
+    {
+        $sql = (string) "WITH movimentacoes_diarias AS (SELECT c.codigo_conta, c.nome_conta, DATE(m.data_lancamento) AS data_movimentacao, SUM(CASE WHEN m.tipo_lancamento = TRUE THEN m.valor_lancamento ELSE 0 END) AS total_entradas, SUM(CASE WHEN m.tipo_lancamento = FALSE THEN m.valor_lancamento ELSE 0 END) AS total_saidas FROM conta c INNER JOIN movimentacao m ON m.codigo_conta = c.codigo_conta WHERE c.codigo_empresa = :empresa AND m.codigo_empresa = c.codigo_empresa AND m.data_lancamento >= CURRENT_TIMESTAMP - INTERVAL '60 days' AND m.data_lancamento <= CURRENT_TIMESTAMP GROUP BY c.codigo_conta, c.nome_conta, DATE(m.data_lancamento)) SELECT codigo_conta, nome_conta, data_movimentacao, total_entradas, total_saidas, (total_entradas - total_saidas) AS resultado_dia, SUM(total_entradas - total_saidas) OVER (PARTITION BY codigo_conta ORDER BY data_movimentacao ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS saldo_acumulado FROM movimentacoes_diarias ORDER BY data_movimentacao DESC, nome_conta ASC;";
+
+        return (array) model_query($sql, (array) ['empresa' => (int) intval($codigo_empresa, 10)]);
     }
 
     public function montar_array()

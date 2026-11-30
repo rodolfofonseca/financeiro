@@ -20,6 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
+/**
+ * Rota responsável por altera as informações do usuário com pesquisa
+ */
 router_add('alterar_com_pesquisa', function () {
     $objeto_usuario = new Usuario();
 
@@ -27,6 +30,9 @@ router_add('alterar_com_pesquisa', function () {
     exit;
 });
 
+/**
+ * Rota responsável por pesquisar as informações de um único usuáiro
+ */
 router_add('pesquisa_usuario', function () {
     $objeto_usuario = new Usuario();
     $codigo_usuario = (int) (isset($_REQUEST['codigo_usuario']) ? (int) intval($_REQUEST['codigo_usuario'], 10) : 0);
@@ -41,6 +47,9 @@ router_add('pesquisa_usuario', function () {
     exit;
 });
 
+/**
+ * Rota responsável por salvar os dados do usuário no sistema
+ */
 router_add('salvar_dados', function () {
     $objeto_usuario = new Usuario();
 
@@ -48,6 +57,9 @@ router_add('salvar_dados', function () {
     exit;
 });
 
+/**
+ * Rota responsável por pesquisar os usuários no sistema
+ */
 router_add('pesquisar_usuarios', function () {
     $objeto_usuario = new Usuario();
     $empresa = (int) (isset($_REQUEST['empresa']) ? (int) intval($_REQUEST['empresa']) : 0);
@@ -85,6 +97,9 @@ router_add('alterar_salario', function () {
     exit;
 });
 
+/**
+ * Rota index, aqui configura as informações do usuário
+ */
 router_add('index', function () {
     include_once 'includes/head.php';
     $mensagem = (string) (isset($_REQUEST['retorno']) ? (string) $_REQUEST['retorno'] : 'false');
@@ -220,6 +235,9 @@ router_add('index', function () {
         exit;
 });
 
+/**
+ * Rota responsável por cadastrar o avatar do usuário no sistema
+ */
 router_add('cadastrar_avatar', function () {
     include_once 'includes/head.php';
     ?>
@@ -273,6 +291,9 @@ router_add('cadastrar_avatar', function () {
             exit;
 });
 
+/**
+ * Rota responsável por cadastrar as informações gerais do usuário
+ */
 router_add('alterar_informacoes_gerais', function () {
     include_once 'includes/head.php';
     ?>

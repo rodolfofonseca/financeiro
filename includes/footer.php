@@ -1,3 +1,33 @@
+<div class="modal fade" id="modalDetalhesNotificacao" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-bell me-2"></i>
+                    Detalhes da notificação
+                </h5>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <img src="<?php echo AVATAR; ?>" class="avatar-md rounded-circle">
+                    <div>
+                        <strong id="modalUsuario"></strong>
+                        <div class="text-muted small" id="modalData"></div>
+                    </div>
+                </div>
+                <hr>
+                <p class="text-muted small mb-1">Mensagem:</p>
+                <div id="modalDescricao" class="text-wrap"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    Fechar
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
 <footer class="bg-white border-top py-3 px-4">
     <div class="d-flex justify-content-between">
         <?php
@@ -32,6 +62,28 @@
 <script src="js/c3.min.js"></script>
 <script src="js/d3.v5.min.js"></script>
 <script>
+    /**
+     * Função responsável por abrir o modal de notificação
+     * @param {*} id
+     * @param {*} usuario
+     * @oaram {*} descricao 
+     * @param {*} data
+     */
+    function abrirNotificacao(id, usuario, descricao, data) {
+
+        document.getElementById('modalUsuario').textContent = usuario;
+        document.getElementById('modalDescricao').textContent = descricao;
+        document.getElementById('modalData').textContent = data;
+
+        const modal = new bootstrap.Modal(
+            document.getElementById('modalDetalhesNotificacao')
+        );
+
+        modal.show();
+
+        sistema.request.post('/notificacao.php', {'rota': 'marcar_como_lida', 'codigo_notificacao': id}, function(retorno){}, false);
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         $('.select2').select2();
     });

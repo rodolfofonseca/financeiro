@@ -30,6 +30,7 @@ class Usuario implements InterfaceModelo
     private mixed $data_ultimo_login;
     private bool $atualizacao_completa;
     private string $status_usuario_pesquisa;
+    private string $assas_id;
     private array $opcao = ['cost' => 8];
 
     public function tabela()
@@ -106,7 +107,7 @@ class Usuario implements InterfaceModelo
     /**
      * Função responsável por salvar os dados no banco de dados
      * @param mixed $dados
-     * @return bool
+     * @return mixed
      */
     public function salvar_dados($dados)
     {
@@ -121,7 +122,27 @@ class Usuario implements InterfaceModelo
                 $user_dados['senha_usuario'] = $this->senha_usuario;
             }
 
-            return (bool) model_insert((string) $this->tabela(), (array) $user_dados);
+            if(array_key_exists('retorno_funcao', $dados) == true){
+                if($dados['retorno_funcao'] == 'CLIENTE'){
+                    $retorno = (bool) false;
+                    $retorno_insert = (array) model_insert_return((string) $this->tabela(), (array) $user_dados, false, 'codigo_usuario');
+
+                    if(empty($retorno_insert) == false){
+                        $retorno = (bool) $retorno_insert['status'];
+
+                        if($retorno == true){
+                            $this->id_usuario = (int) intval($retorno_insert['id'], 10);
+                        }
+                    }
+
+                    return (array) ['status' => (bool) $retorno, 'codigo_usuario' => (int) $this->id_usuario];
+                }else{
+                    return (bool) model_insert((string) $this->tabela(), (array) $user_dados);
+                }
+            }else{
+                return (bool) model_insert((string) $this->tabela(), (array) $user_dados);
+            }
+
         } else {
             $dados_update = (array) ['codigo_usuario' => (int) $this->id_usuario];
             $this->update_ultimo_login($dados_update);
@@ -141,11 +162,8 @@ class Usuario implements InterfaceModelo
         $retorno_usuario = (array) model_one($this->tabela(), ['where' => [['email_usuario', '=', (string) $this->email_usuario]]]);
         if (empty($retorno_usuario) == false) {
             $retorno_senha = (bool) password_verify($dados['senha_usuario'], $retorno_usuario['senha_usuario']);
-            // $retorno_senha = (bool) true;
             $objeto_sistema = new Sistema();
             $retorno_sistema = (array) $objeto_sistema->pesquisar(['filtro' => ['where' => [['codigo_empresa', '=', $retorno_usuario['codigo_empresa']]]]]);
-
-            // file_put_contents('json.json', json_encode(['retorno' => $retorno_usuario, 'fil' => ['where' => [['email_usuario', '=', (string) $this->email_usuario]], 'sistema' => $retorno_sistema]]));
 
             $versao_sistema = (string) 'alfa 0.0';
 

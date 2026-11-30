@@ -389,3 +389,22 @@ function adicionar(objeto, chave, valor) {
   
   return objeto;
 }
+
+/**
+ * Função responsável por somar a quantidade de dias passadas por parâmetro a data passada
+ * @param {*} data 
+ * @param {*} dias 
+ */
+function adicionar_dias(data, dias) {
+  if (!data) return;
+
+  let novaData = new Date(data + 'T00:00:00');
+
+  novaData.setDate(novaData.getDate() + dias);
+
+  let ano = novaData.getFullYear();
+  let mes = String(novaData.getMonth() + 1).padStart(2, '0');
+  let dia = String(novaData.getDate()).padStart(2, '0');
+
+  return `${ano}-${mes}-${dia}`;
+}

@@ -29,6 +29,7 @@ class Pedidos implements InterfaceModelo
     private mixed $objeto_itens;
     private string $transacao;
     private string $observacao;
+    private bool $cobranca;
 
     /**
      * status_pedido
@@ -82,6 +83,7 @@ class Pedidos implements InterfaceModelo
         $this->tipo_pedido = (bool) (isset($dados['tipo_pedido']) ? (bool) filter_var($dados['tipo_pedido'], FILTER_VALIDATE_BOOLEAN) : false);
         $this->transacao = (string) (isset($dados['transacao']) ? (string) $dados['transacao'] : $transacao);
         $this->observacao = (string) (isset($dados['observacao']) ? (string) $dados['observacao'] : '');
+        $this->cobranca = (bool) (isset($dados['cobranca']) ? (bool) filter_var($dados['cobranca'], FILTER_VALIDATE_BOOLEAN):false);
 
         $this->objeto_itens = (array) (isset($dados['objeto_itens']) ? (array) json_decode($dados['objeto_itens'], true) : []);
 
@@ -186,6 +188,7 @@ class Pedidos implements InterfaceModelo
                         $conta['transacao'] = $this->transacao;
                         $conta['data_vencimento'] = $dataAtual;
                         $conta['codigo_usuario'] = $dados['codigo_usuario'];
+                        $conta['transacao'] = (string) $this->transacao;
 
                         $retorno_conta_pagar_receber = $conta;
 
@@ -217,6 +220,7 @@ class Pedidos implements InterfaceModelo
                             $conta['valor_conta'] = $custo_total;
                             $conta['transacao'] = $this->transacao;
                             $conta['tipo_conta'] = (string) 'RECEBER';
+                            $conta['transacao'] = (string) $this->transacao;
 
                             $data = new DateTime();
                             $data->modify('+29 days');
@@ -474,6 +478,7 @@ class Pedidos implements InterfaceModelo
         $dados['tipo_pedido'] = (bool) $this->tipo_pedido;
         $dados['data_cadastro'] = (string) $this->data_cadastro;
         $dados['data_movimentacao'] = (string) $this->data_movimentacao;
+        $dados['cobranca'] = (bool) $this->cobranca;
 
         return (array) $dados;
     }

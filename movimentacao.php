@@ -109,16 +109,16 @@ router_add('gerar_excell', function () {
 
             $sheet->getStyle('E' . $linha)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-            if($movimentacao['transferencia'] == false){
-                if($movimentacao['tipo_lancamento'] == true){
+            if ($movimentacao['transferencia'] == false) {
+                if ($movimentacao['tipo_lancamento'] == true) {
                     $sheet->setCellValue('E' . $linha, (string) 'CREDITO');
-                }else{
+                } else {
                     $sheet->setCellValue('E' . $linha, (string) 'DEBITO');
                 }
-            }else{
-                if($movimentacao['tipo_lancamento'] == true){
+            } else {
+                if ($movimentacao['tipo_lancamento'] == true) {
                     $sheet->setCellValue('E' . $linha, (string) 'TRANFERENCIA CREDITO');
-                }else{
+                } else {
                     $sheet->setCellValue('E' . $linha, (string) 'TRANSFERENCIA DEBITO');
                 }
             }
@@ -170,27 +170,7 @@ router_add('index', function () {
 
             Swal.fire({
                 title: 'Carregando movimentações...',
-                html: `
-            <div style="width:100%; background:#e9ecef; border-radius:10px; overflow:hidden;">
-                <div id="barra_progresso"
-                    style="
-                        width:0%;
-                        height:25px;
-                        background:#198754;
-                        text-align:center;
-                        line-height:25px;
-                        color:#fff;
-                        font-weight:bold;
-                        transition: width .2s;
-                    ">
-                    0%
-                </div>
-            </div>
-
-            <div id="texto_progresso" style="margin-top:10px;">
-                Iniciando...
-            </div>
-        `,
+                html: `<div style="width:100%; background:#e9ecef; border-radius:10px; overflow:hidden;"> <div id="barra_progresso" style="width:0%; height:25px; background:#198754; text-align:center; line-height:25px; color:#fff; font-weight:bold; transition: width .2s;"> 0% </div> </div> <div id="texto_progresso" style="margin-top:10px;"> Iniciando... </div> `,
                 allowOutsideClick: false,
                 showConfirmButton: false
             });
@@ -343,28 +323,31 @@ router_add('index', function () {
                 <div class="d-flex my-xl-auto right-content align-items-center flex-wrap gap-2">
                     <div class="dropdown">
                         <button class="btn btn-primary d-flex align-items-center justify-content-center"
-                            onclick="cadastro_movimentacao('');"><i class="fa fa-money-bill-transfer"></i> Cadastrar Movimentação
+                            onclick="cadastro_movimentacao('');"><i class="fa fa-money-bill-transfer"></i> Cadastrar
+                            Movimentação
                         </button>
                     </div>
                 </div>
             </div>
             <div class="row">
                 <div class="col-xl-12">
+
                     <div class="card">
+
                         <div class="card-header justify-content-between">
                             <div class="card-title">
                                 Pesquisa de Movimentação
                             </div>
                         </div>
                         <div class="card-body">
-                            <div class="row">
-                                <div class="col-3 text-center">
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Conta</label>
                                     <select id="conta" class="form-control">
                                         <option value="0">Todas as Contas</option>
                                     </select>
                                 </div>
-                                <div class="col-3 text-center">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Tipo Lançamento</label>
                                     <select class="form-control" id="tipo_lancamento">
                                         <option value="TODOS">Todos os Lançamentos</option>
@@ -373,27 +356,32 @@ router_add('index', function () {
                                         <option value="TRANSFERENCIA">TRANSFERÊNCIA</option>
                                     </select>
                                 </div>
-                                <div class="col-3 text-center">
-                                    <label class="text">Data Inícial</label>
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
+                                    <label class="text">Data Inicial</label>
                                     <input type="date" id="data_inicio" class="form-control">
                                 </div>
-                                <div class="col-3 text-center">
+                                <div class="col-12 col-md-6 col-xl-3 text-center">
                                     <label class="text">Data Final</label>
                                     <input type="date" id="data_final" class="form-control">
                                 </div>
                             </div>
-                            <br />
-                            <div class="row">
-                                <div class="col-3 push-6">
-                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();"><i class="fa-solid fa-file-excel"></i> Gerar
-                                        Excell</button>
+                            <br>
+                            <div class="row g-3 justify-content-end">
+                                <div class="col-12 col-md-6 col-xl-2">
+                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();">
+                                        <i class="fa-solid fa-file-excel"></i>
+                                        Gerar Excel
+                                    </button>
                                 </div>
-                                <div class="col-3">
+                                <div class="col-12 col-md-6 col-xl-2">
                                     <button class="btn btn-secondary w-100 text-uppercase"
-                                        onclick="pesquisar_movimentacao();"><i class="fa-solid fa-search"></i> Pesquisar</button>
+                                        onclick="pesquisar_movimentacao();">
+                                        <i class="fa-solid fa-search"></i>
+                                        Pesquisar
+                                    </button>
                                 </div>
                             </div>
-                            <br />
+                            <br>
                             <div class="row">
                                 <div class="col-12">
                                     <div class="table-responsive">
@@ -410,8 +398,9 @@ router_add('index', function () {
                                             </thead>
                                             <tbody>
                                                 <tr>
-                                                    <td colspan="10" class="text-center">UTILIZE O FILTRO PARA FACILITAR A
-                                                        PESQUISA!</td>
+                                                    <td colspan="6" class="text-center">
+                                                        UTILIZE O FILTRO PARA FACILITAR A PESQUISA!
+                                                    </td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -424,7 +413,6 @@ router_add('index', function () {
             </div>
         </div>
         <script>
-
             window.onload = function () {
                 document.querySelector('#data_inicio').value = DATA_INICIAL;
                 document.querySelector('#data_final').value = DATA_FINAL;

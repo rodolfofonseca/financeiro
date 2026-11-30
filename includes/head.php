@@ -1,5 +1,13 @@
 <?php
 session_start();
+
+if (!isset($_SESSION['codigo_usuario'])) {
+	header("Location: index.php");
+	exit;
+}
+
+require_once 'modelos/Notificacao.php';
+
 date_default_timezone_set('America/Sao_Paulo');
 $data = new DateTime();
 
@@ -36,32 +44,15 @@ if (array_key_exists('codigo_usuario', $_SESSION) == true) {
 	}
 }
 
-/**
- * Função responsável por retornar o texto de saudação de acordo com o horário do dia.
- * @param mixed $login_usuario
- * @return string Retorna o texto de saudação de acordo com o horário do dia.
- */
-function retornar_texto_data($login_usuario)
-{
-	$texto = (string) '';
-
-	if (HORA >= 0 && HORA < 12) {
-		$texto = (string) 'BOM DIA ' . $login_usuario;
-	} else if (HORA >= 12 && HORA < 18) {
-		$texto = (string) 'BOA TARDE ' . $login_usuario;
-	} else if (HORA >= 18 && HORA <= 23) {
-		$texto = (string) 'BOA NOITE ' . $login_usuario;
-	}
-
-	return (string) $texto;
-}
-
 $login_usuario = (string) $_SESSION['login_usuario'];
 $codigo_usuario = (string) $_SESSION['codigo_usuario'];
 $codigo_empresa = (string) $_SESSION['codigo_empresa'];
 $tipo_usuario = (string) $_SESSION['tipo_usuario'];
 $versao_sistema = (string) $_SESSION['versao_sistema'];
 $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
+
+$objeto_notificacao = new Notificacao();
+$quantidade_notificacao = (array) $objeto_notificacao->quantidade_notificacao(intval(CODIGO_USUARIO, 10))[0];
 ?>
 
 <!DOCTYPE html>
@@ -83,10 +74,10 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 	<link rel="stylesheet" href="css/select2.min.css">
 	<link rel="stylesheet" href="css/style.css">
 	<link rel="stylesheet" href="css/c3.min.css">
-	<link rel="stylesheet" href="css/alerta_css.css?v=<?php echo fileatime('css/alerta_css.css'); ?>">
+	<link rel="stylesheet" href="css/alerta_css.css?v=<?php echo filemtime('css/alerta_css.css'); ?>">
 	<script src="js/sistema.js?v=<?php echo filemtime('js/sistema.js'); ?>"></script>
 	<script src="js/userJs.js?v=<?php echo filemtime('js/userJs.js'); ?>"></script>
-	<link rel="stylesheet" href="css/estilo.css?v=<?php echo fileatime('css/estilo.css'); ?>">
+	<link rel="stylesheet" href="css/estilo.css?v=<?php echo filemtime('css/estilo.css'); ?>">
 	<link rel="stylesheet" href="css/all.min.css">
 </head>
 
@@ -102,11 +93,11 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 		<div class="main-wrapper">
 			<div class="header">
 				<div class="main-header">
-					<div class="header-left">
+					<!-- <div class="header-left">
 						<a href="dashboard.php" class="logo">
 							<img src="imagens/imagens_sistema/logo_sem_nome_250.png" alt="Logo">
 						</a>
-					</div>
+					</div> -->
 					<a id="mobile_btn" class="mobile_btn" href="#sidebar">
 						<span class="bar-icon">
 							<span></span>
@@ -125,93 +116,111 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 										<i class="isax isax-search-normal"></i>
 									</span>
 								</div> -->
-								<div class="notification_item me-2">
-									<a href="#" class="btn btn-menubar position-relative" id="notification_popup"
-										data-bs-toggle="dropdown" data-bs-auto-close="true">
-										<img src="imagens/icones/sino.png">
-										<span class="position-absolute badge bg-success border border-white"></span>
-									</a>
-									<div class="dropdown-menu p-0 dropdown-menu-end dropdown-menu-lg"
-										style="min-height: 300px;">
-										<div class="p-2 border-bottom">
-											<div class="row align-items-center">
-												<div class="col">
-													<h6 class="m-0 fs-16 fw-semibold"> Notificações</h6>
-												</div>
-												<div class="col-auto">
-													<div class="dropdown">
-														<a href="#" class="dropdown-toggle drop-arrow-none link-dark"
-															data-bs-toggle="dropdown" data-bs-offset="0,15"
-															aria-expanded="false">
-															<img src="imagens/icones/engrenagem.png">
-														</a>
-														<div class="dropdown-menu dropdown-menu-end">
-															<a href="javascript:void(0);" class="dropdown-item"><i
-																	class="ti ti-bell-check me-1"></i>Marcar todas como
-																lidas</a>
-															<a href="javascript:void(0);" class="dropdown-item"><i
-																	class="ti ti-trash me-1"></i>Deletar todas</a>
+								<?php
+								if (empty($quantidade_notificacao) == false) {
+									if ($quantidade_notificacao['quantidade'] >= 1) {
+										?>
+										<div class="notification_item me-2">
+											<a href="#" class="btn btn-menubar position-relative" id="notification_popup"
+												data-bs-toggle="dropdown" data-bs-auto-close="true">
+
+												<img src="imagens/icones/sino.png">
+												<br />
+
+												<span
+													class="notification-count"><?php echo $quantidade_notificacao['quantidade']; ?></span>
+											</a>
+											<div class="dropdown-menu p-0 dropdown-menu-end dropdown-menu-lg"
+												style="min-height: 300px;">
+												<div class="p-2 border-bottom">
+													<div class="row align-items-center">
+														<div class="col">
+															<h6 class="m-0 fs-16 fw-semibold"> Notificações</h6>
 														</div>
-													</div>
-												</div>
-											</div>
-										</div>
-										<div class="notification-body position-relative z-2 rounded-0" data-simplebar>
-											<div class="dropdown-item notification-item py-2 text-wrap border-bottom"
-												id="notification-1">
-												<div class="d-flex">
-													<div class="me-2 position-relative flex-shrink-0">
-														<img src="<?php echo AVATAR; ?>"
-															class="avatar-md rounded-circle" alt="User Img">
-													</div>
-													<div class="flex-grow-1">
-														<p class="mb-0 fw-semibold text-dark">
-															<?php echo $login_usuario; ?>
-														</p>
-														<p class="mb-1 text-wrap fs-14">
-															Um novo usuário foi cadastrado no sistema
-														</p>
-														<div class="d-flex justify-content-between align-items-center">
-															<span class="fs-12"><i
-																	class="isax isax-clock me-1"></i>Algum tempo
-																atrás</span>
-															<div
-																class="notification-action d-flex align-items-center float-end gap-2">
-																<a href="javascript:void(0);"
-																	class="notification-read rounded-circle bg-info"
-																	data-bs-toggle="tooltip" title=""
-																	data-bs-original-title="Make as Read"
-																	aria-label="Make as Read"></a>
-																<button class="btn rounded-circle text-danger p-0"
-																	data-dismissible="#notification-1">
-																	<i class="isax isax-close-circle fs-12"></i>
-																</button>
+														<div class="col-auto">
+															<div class="dropdown">
+																<a href="#" class="dropdown-toggle drop-arrow-none link-dark"
+																	data-bs-toggle="dropdown" data-bs-offset="0,15"
+																	aria-expanded="false">
+																	<img src="imagens/icones/engrenagem.png">
+																</a>
+																<div class="dropdown-menu dropdown-menu-end">
+																	<a href="javascript:void(0);" class="dropdown-item"><i
+																			class="ti ti-bell-check me-1"></i>Marcar todas
+																		como
+																		lidas</a>
+																	<a href="javascript:void(0);" class="dropdown-item"><i
+																			class="ti ti-trash me-1"></i>Deletar todas</a>
+																</div>
 															</div>
 														</div>
 													</div>
 												</div>
+												<div class="notification-body position-relative z-2 rounded-0" data-simplebar>
+													<?php
+													$filtro_notificacao = (array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_usuario', '==', (int) intval(CODIGO_USUARIO, 10)], (array) ['status_notificacao', '==', (bool) false]]], 'ordenacao' => (array) [(array) ['data_notificacao', 'ASC']], 'limite' => (int) 5];
+													$notificacoes = (array) $objeto_notificacao->pesquisar_todos($filtro_notificacao);
+
+													if (empty($notificacoes) == false) {
+														$contador = (int) 1;
+														foreach ($notificacoes as $notificacao) {
+															?>
+															<div class="dropdown-item notification-item py-2 text-wrap border-bottom"
+																id="notification_<?php echo $contador; ?>" onclick="abrirNotificacao('<?php echo $contador; ?>', '<?php echo htmlspecialchars(addslashes($login_usuario)); ?>', '<?php echo htmlspecialchars(addslashes($notificacao['descricao_longa'])); ?>', '<?php echo convert_date($notificacao['data_notificacao']); ?>');">
+
+																<div class="d-flex">
+																	<div class="me-2 position-relative flex-shrink-0">
+																		<img src="<?php echo AVATAR; ?>"
+																			class="avatar-md rounded-circle" alt="User Img">
+																	</div>
+
+																	<div class="flex-grow-1">
+																		<p class="mb-0 fw-semibold text-dark">
+																			<?php echo $login_usuario; ?>
+																		</p>
+
+																		<p class="mb-1 text-wrap fs-14">
+																			<?php echo $notificacao['descricao_curta']; ?>
+																		</p>
+
+																		<div class="d-flex justify-content-between align-items-center">
+																			<span class="fs-12">
+																				<i class="isax isax-clock me-1"></i>
+																				<?php echo convert_date($notificacao['data_notificacao']); ?>
+																			</span>
+																		</div>
+																	</div>
+																</div>
+															</div>
+															<?php
+															$contador++;
+														}
+													}
+													?>
+												</div>
+												<div class="p-2 rounded-bottom border-top text-center">
+													<a href="error-404.php" class="text-center fw-medium fs-14 mb-0">
+														Visualizar todas
+													</a>
+												</div>
 											</div>
 										</div>
-										<div class="p-2 rounded-bottom border-top text-center">
-											<a href="error-404.php" class="text-center fw-medium fs-14 mb-0">
-												Visualizar todas
-											</a>
-										</div>
-									</div>
-								</div>
+
+										<?php
+									}
+								}
+								?>
 								<div class="dropdown profile-dropdown">
 									<a href="javascript:void(0);" class="dropdown-toggle d-flex align-items-center"
 										data-bs-toggle="dropdown" data-bs-auto-close="true">
 										<span class="avatar online">
-											<img src="<?php echo AVATAR; ?>" alt="Img"
-												class="img-fluid rounded-circle">
+											<img src="<?php echo AVATAR; ?>" alt="Img" class="img-fluid rounded-circle">
 										</span>
 									</a>
 									<div class="dropdown-menu dropdown-menu-end p-2">
 										<div class="d-flex align-items-center bg-light rounded-1 p-2 mb-2">
 											<span class="avatar avatar-lg me-2">
-												<img src="<?php echo AVATAR; ?>" alt="img"
-													class="rounded-circle">
+												<img src="<?php echo AVATAR; ?>" alt="img" class="rounded-circle">
 											</span>
 											<div>
 												<h6 class="fs-14 fw-medium mb-1"><?php echo $login_usuario; ?></h6>
@@ -243,7 +252,6 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 										</a>
 									</div>
 								</div>
-
 							</div>
 						</div>
 					</div>
@@ -258,22 +266,23 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 								<li>
 									<ul>
 										<li class="submenu">
-											<a href="javascript:void(0);" <?php echo ($menu == 'MOVIMENTACAO' ? "class='active subdrop'":""); ?> >
+											<a href="javascript:void(0);" <?php echo ($menu == 'MOVIMENTACAO' ? "class='active subdrop'" : ""); ?>>
 												<span>Movimentações</span>
 												<span class="menu-arrow"></span>
 											</a>
 											<ul>
-												<li><a href="movimentacao.php" <?php echo ($menu == 'MOVIMENTACAO' ? "class='active subdrop'":""); ?>  >Movimentações</a></li>
+												<li><a href="movimentacao.php" <?php echo ($menu == 'MOVIMENTACAO' ? "class='active subdrop'" : ""); ?>>Movimentações</a></li>
 											</ul>
 										</li>
 										<li class="submenu">
-											<a href="javascript:void(0);" <?php echo ($menu == 'CADASTROS' ? "class='active subdrop'":""); ?>  >
+											<a href="javascript:void(0);" <?php echo ($menu == 'CADASTROS' ? "class='active subdrop'" : ""); ?>>
 												<span>Cadastros</span>
 												<span class="menu-arrow"></span>
 											</a>
 											<ul>
 												<li><a href="contas.php">Contas Bancárias</a></li>
-												<li><a href="clientes.php" <?php echo ($submenu == 'LISTAR_CLIENTES' ? "class='active subdrop'":''); ?> >Clientes/Fornecedores</a></li>
+												<li><a href="clientes.php" <?php echo ($submenu == 'LISTAR_CLIENTES' ? "class='active subdrop'" : ''); ?>>Clientes/Fornecedores</a>
+												</li>
 												<li><a href="nota_fiscal.php">Notas Fiscais</a></li>
 												<?php
 												if (trim($_SESSION['tipo_usuario']) == 'Administrador') {
@@ -283,44 +292,44 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 											</ul>
 										</li>
 										<li class="submenu">
-											<a href="javascript:void(0);" <?php echo ($menu == 'CONTAS_PAGAR_RECEBER' ? "class='active subdrop'":""); ?>  >
+											<a href="javascript:void(0);" <?php echo ($menu == 'CONTAS_PAGAR_RECEBER' ? "class='active subdrop'" : ""); ?>>
 												<span>Contas</span>
 												<span class="menu-arrow"></span>
 											</a>
 											<ul>
-												<li><a href="contas_pagar_receber.php?rota=cadastro_contas" <?php echo ($submenu == 'CADASTRAR_CONTAS_PAGAR_RECEBER' ? "class='active subdrop'":""); ?> >Cadastrar Conta</a></li>
-												<li><a href="contas_pagar_receber.php" <?php echo ($submenu == 'LISTAR_CONTAS_PAGAR_RECEBER' ? "class='active subdrop'":""); ?> >Listar Contas</a></li>
+												<li><a href="contas_pagar_receber.php?rota=cadastro_contas" <?php echo ($submenu == 'CADASTRAR_CONTAS_PAGAR_RECEBER' ? "class='active subdrop'" : ""); ?>>Cadastrar Conta</a></li>
+												<li><a href="contas_pagar_receber.php" <?php echo ($submenu == 'LISTAR_CONTAS_PAGAR_RECEBER' ? "class='active subdrop'" : ""); ?>>Listar Contas</a></li>
 											</ul>
 										</li>
 										<li class="submenu">
-											<a href="javascript:void(0);" <?php echo ($menu == 'CARTAO_CREDITO'? "class='active subdrop'":"") ?> >
+											<a href="javascript:void(0);" <?php echo ($menu == 'CARTAO_CREDITO' ? "class='active subdrop'" : "") ?>>
 												<span>Cartão de Crédito</span>
 												<span class="menu-arrow"></span>
 											</a>
 											<ul>
-											<li><a href="cartao_credito.php" <?php echo ($submenu == 'LISTAR_CARTAO_CREDITO' ? "class='active subdrop'":""); ?> >Listar Cartão Crédito</a></li>
+												<li><a href="cartao_credito.php" <?php echo ($submenu == 'LISTAR_CARTAO_CREDITO' ? "class='active subdrop'" : ""); ?>>Listar Cartão Crédito</a></li>
 											</ul>
 										</li>
 										<?php
 										if (trim($_SESSION['tipo_usuario']) == 'Administrador' && $_SESSION['pedidos'] == true) {
 											?>
 											<li class="submenu">
-												<a href="javascript:void(0);" <?php echo ($menu == 'PRODUTOS' ? "class='active subdrop'":""); ?>  >
+												<a href="javascript:void(0);" <?php echo ($menu == 'PRODUTOS' ? "class='active subdrop'" : ""); ?>>
 													<span>Produtos</span>
 													<span class="menu-arrow"></span>
 												</a>
 												<ul>
-													<li><a href="produtos.php" <?php echo ($submenu == 'LISTAR_PRODUTOS' ? "class='active subdrop'":""); ?> >Produtos</a></li>
+													<li><a href="produtos.php" <?php echo ($submenu == 'LISTAR_PRODUTOS' ? "class='active subdrop'" : ""); ?>>Produtos</a></li>
 												</ul>
 											</li>
 											<li class="submenu">
-												<a href="javascript:void(0);" <?php echo ($menu == 'PEDIDOS' ? "class='active subdrop'":''); ?> >
+												<a href="javascript:void(0);" <?php echo ($menu == 'PEDIDOS' ? "class='active subdrop'" : ''); ?>>
 													<span>Pedidos</span>
 													<span class="menu-arrow"></span>
 												</a>
 												<ul>
-													<li><a href="pedidos.php?rota=entrada" <?php echo ($submenu == 'LISTA_PEDIDOS_ENTRADA' ? "class='active subdrop'" : ''); ?> >Pedidos Entrada</a></li>
-													<li><a href="pedidos.php?rota=saida" <?php echo ($submenu == 'LISTAR_PEDIDOS_SAIDA' ? "class='active subdrop'":''); ?> >Pedidos Saída</a></li>
+													<li><a href="pedidos.php?rota=entrada" <?php echo ($submenu == 'LISTA_PEDIDOS_ENTRADA' ? "class='active subdrop'" : ''); ?>>Pedidos Entrada</a></li>
+													<li><a href="pedidos.php?rota=saida" <?php echo ($submenu == 'LISTAR_PEDIDOS_SAIDA' ? "class='active subdrop'" : ''); ?>>Pedidos Saída</a></li>
 												</ul>
 											</li>
 											<?php
@@ -328,7 +337,7 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 										if (trim($_SESSION['tipo_usuario']) == 'Administrador') {
 											?>
 											<li class="submenu">
-												<a href="javascript:void(0);" <?php echo ($menu == 'EXTRATOS' ? "class='active subdrop'":""); ?>  >
+												<a href="javascript:void(0);" <?php echo ($menu == 'EXTRATOS' ? "class='active subdrop'" : ""); ?>>
 													<span>Extratos</span>
 													<span class="menu-arrow"></span>
 												</a>
@@ -338,7 +347,7 @@ $anexa_documentos = (bool) $_SESSION['anexa_documentos'];
 												</ul>
 											</li>
 											<li class="submenu">
-												<a href="javascript:void(0);" <?php echo ($menu == 'FECHAMENTO_CONTABIL' ? "class='active subdrop'":""); ?>  >
+												<a href="javascript:void(0);" <?php echo ($menu == 'FECHAMENTO_CONTABIL' ? "class='active subdrop'" : ""); ?>>
 													<span>Contabilidade</span>
 													<span class="menu-arrow"></span>
 												</a>

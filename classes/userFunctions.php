@@ -104,4 +104,27 @@ function comparar_campo(&$texto_diferenca, $dados_atuais, $dados_alteracao, $cam
 
   return (string) $texto_diferenca;
 }
+
+
+/**
+ * Função responsável por retornar o texto de saudação de acordo com o horário do dia.
+ * @param mixed $login_usuario
+ * @param mixed $hora
+ * @return string Retorna o texto de saudação de acordo com o horário do dia.
+ */
+function retornar_texto_data($login_usuario, $hora)
+{
+	$texto = (string) '';
+
+	if ($hora >= 0 && $hora < 12) {
+		$texto = (string) 'BOM DIA ' . $login_usuario;
+	} else if ($hora >= 12 && $hora < 18) {
+		$texto = (string) 'BOA TARDE ' . $login_usuario;
+	} else if ($hora >= 18 && $hora <= 23) {
+		$texto = (string) 'BOA NOITE ' . $login_usuario;
+	}
+
+	return (string) $texto;
+}
+
 ?>

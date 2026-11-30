@@ -1,6 +1,9 @@
 <?php
 require_once 'classes/bancoDeDados.php';
 require_once 'modelos/Usuario.php';
+require_once 'modelos/ContasFornecedores.php';
+require_once 'integracoes/Assas.php';
+
 include_once 'classes/PHPSpreadsheet/PHPSpreadsheet.php';
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -124,10 +127,17 @@ router_add('gerar_excell', function () {
 /** 
  * TODO Rota responsável por salvar os dados no banco de dados
  */
-router_add('salvar_dados', function () {
+router_add('salvar_dados', function () use ($data) {
     $objeto_usuario = new Usuario();
 
-    echo json_encode((array) ['status' => (bool) $objeto_usuario->salvar_dados($_REQUEST)], JSON_UNESCAPED_UNICODE);
+    $retorno_funcao = (string) (isset($_REQUEST['retorno_funcao']) ? (string) $_REQUEST['retorno_funcao'] : '');
+
+    if ($retorno_funcao == '') {
+        echo json_encode((array) ['status' => (bool) $objeto_usuario->salvar_dados($_REQUEST)], JSON_UNESCAPED_UNICODE);
+    } else if ($retorno_funcao == 'CLIENTE') {
+        echo json_encode($objeto_usuario->salvar_dados($_REQUEST), JSON_UNESCAPED_UNICODE);
+    }
+
     exit;
 });
 
@@ -147,14 +157,18 @@ router_add('pesquisar_clientes', function () {
  */
 router_add('pesquisar_cliente', function () {
     $objeto_usuario = new Usuario();
+    $objeto_contas = new ContasFornecedores();
+
     $codigo_cliente = (int) (isset($_REQUEST['codigo_cliente']) ? (int) $_REQUEST['codigo_cliente'] : 0);
     $filtro = (array) ['filtro' => (array) [], 'ordenacao' => (array) [], 'limite' => (int) 0];
+    $retorno_contas = (array) [];
 
-    if ($codigo_cliente != '') {
+    if ($codigo_cliente != 0) {
         $filtro['filtro'] = (array) ['where' => [['codigo_usuario', '===', $codigo_cliente]]];
+        $retorno_contas = (array) $objeto_contas->pesquisar_todos((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_usuario', '==', $codigo_cliente]]], 'ordenacao' => (array) [(array) ['nome_conta', 'ASC']], 'limite' => (int) 0]);
     }
 
-    echo json_encode((array) ['dados' => (array) $objeto_usuario->pesquisar($filtro)], JSON_UNESCAPED_UNICODE);
+    echo json_encode((array) ['dados' => (array) $objeto_usuario->pesquisar($filtro), 'contas' => (array) $retorno_contas], JSON_UNESCAPED_UNICODE);
     exit;
 });
 
@@ -165,6 +179,33 @@ router_add('alterar_status_usuario', function () {
     $objeto_usuario = new Usuario();
 
     echo json_encode(['status' => (bool) $objeto_usuario->alterar_status_usuario($_REQUEST)], JSON_UNESCAPED_UNICODE);
+    exit;
+});
+
+/**
+ * TODO Rota responsável por cadastrar o cliente no ASSAS
+ */
+router_add('cadastrar_cliente_banco', function () {
+    $objeto_usuario = new Usuario();
+    $objeto_assas = new Assas();
+
+    $codigo_cliente = (int) (isset($_REQUEST['codigo_cliente']) ? (int) intval($_REQUEST['codigo_cliente'], 10) : 0);
+    $codigo_empresa = (int) (isset($_REQUEST['codigo_empresa']) ? (int) intval($_REQUEST['codigo_empresa'], 10) : 0);
+    $retorno = (bool) false;
+    $retorno_cliente = (array) [];
+    $payload = (array) [];
+
+    if ($codigo_cliente != 0) {
+        $retorno_cliente = (array) $objeto_usuario->pesquisar((array) ['filtro' => (array) ['where' => (array) [(array) ['codigo_usuario', '==', (int) $codigo_cliente]]]]);
+
+        if (empty($retorno_cliente) == false) {
+            $payload = (array) ['name' => (string) $retorno_cliente['nome_usuario'], 'cpfCnpj' => (string) $retorno_cliente['cpf_cnpj']];
+
+            $retorno = (bool) $objeto_assas->cadastrar_cliente($codigo_cliente, $payload, $codigo_empresa);
+        }
+    }
+
+    echo json_encode(['status' => (bool) $retorno, 'retorno_cliente' => (array) $retorno_cliente, 'payload' => (array) $payload], JSON_UNESCAPED_UNICODE);
     exit;
 });
 
@@ -257,19 +298,19 @@ router_add('index', function () {
                         Swal.close();
                         return;
                     }
-                    
+
                     let cliente = clientes[index];
                     let linha = document.createElement('tr');
 
                     linha.appendChild(sistema.gerar_td(['text-start', 'fw-bold'], sistema.cortar_string(cliente.codigo_usuario, 30), 'inner', false, '', cliente.codigo_usuario));
                     linha.appendChild(sistema.gerar_td(['text-start', 'fw-bold'], sistema.cortar_string(cliente.nome_usuario, 30), 'inner', false, '', cliente.nome_usuario));
-                    
+
                     if (cliente.hasOwnProperty('cpf_cnpj') == true) {
                         linha.appendChild(sistema.gerar_td(['text-start', 'fw-bold'], cliente.cpf_cnpj ?? '', 'inner'));
                     } else {
                         linha.appendChild(sistema.gerar_td(['text-start'], '', 'inner'));
                     }
-                    
+
                     linha.appendChild(sistema.gerar_td(['text-start', 'fw-bold'], cliente.celular ?? '', 'inner'));
                     linha.appendChild(sistema.gerar_td(['text-start', 'fw-bold'], cliente.email_usuario ?? '', 'inner'));
 
@@ -330,10 +371,38 @@ router_add('index', function () {
                         }
                     }
 
+                    let div_acao = document.createElement('div');
+                    let botao_div_acao = document.createElement('button');
+                    let ul_acao = document.createElement('ul');
 
-                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_editar_usuario_' + cliente.codigo_usuario, 'EDITAR', ['btn', 'btn-secondary'], function editar_cliente() {
-                        cadastro_cliente(cliente.codigo_usuario ?? '');
-                    }), 'append'));
+                    div_acao.classList.add('dropdown');
+
+                    botao_div_acao.classList.add('btn');
+                    botao_div_acao.setAttribute('data-bs-toggle', 'dropdown');
+                    botao_div_acao.setAttribute('aria-expanded', false);
+                    botao_div_acao.style.width = '40px';
+                    botao_div_acao.style.height = '40px';
+                    botao_div_acao.style.fontSize = '24px';
+                    botao_div_acao.innerHTML = '⋮';
+
+                    ul_acao.classList.add('dropdown-menu');
+                    ul_acao.setAttribute('aria-labelledby', 'Menu Conta');
+
+                    div_acao.appendChild(botao_div_acao);
+
+                    let editar_cliente_fornecedor = document.createElement('li');
+                    editar_cliente_fornecedor.appendChild(sistema.gerar_a('Editar Usuário', ['dropdown-item'], function modal_impressao() { cadastro_cliente(cliente.codigo_usuario ?? ''); }, {}, ['fa-solid', 'fa-edit']));
+                    ul_acao.appendChild(editar_cliente_fornecedor);
+
+                    if (cliente.assas_id == null) {
+                        let cadastro_assas = document.createElement('li');
+                        cadastro_assas.appendChild(sistema.gerar_a('Cadastrar Banco', ['dropdown-item'], function cadastro_banco() { cadastrar_cliente_banco(cliente.codigo_usuario ?? ''); }, {}, ['fa-solid', 'fa-landmark']));
+                        ul_acao.appendChild(cadastro_assas);
+                    }
+
+                    div_acao.appendChild(ul_acao);
+
+                    linha.appendChild(sistema.gerar_td(['text-center'], div_acao, 'append'));
 
                     tabela.appendChild(linha);
 
@@ -364,6 +433,16 @@ router_add('index', function () {
                 validar_retorno(retorno, '/clientes.php',);
             });
         }
+
+        /**
+         * Função responsável por cadastrar o cliente no banco assas
+         */
+        function cadastrar_cliente_banco(codigo_cliente) {
+            sistema.request.post('/clientes.php', { 'rota': 'cadastrar_cliente_banco', 'codigo_cliente': codigo_cliente, 'codigo_empresa': CODIGO_EMPRESA }, (retorno) => {
+                validar_retorno(retorno, '/clientes.php');
+                // console.log(retorno);
+            });
+        }
     </script>
     <div class="page-wrapper">
         <div class="content">
@@ -374,7 +453,7 @@ router_add('index', function () {
                 <div class="d-flex my-xl-auto right-content align-items-center flex-wrap gap-2">
                     <div class="dropdown">
                         <button class="btn btn-primary d-flex align-items-center justify-content-center"
-                            onclick="cadastro_cliente('');"><i class="fa-solid fa-file-circle-plus"></i> 
+                            onclick="cadastro_cliente('');"><i class="fa-solid fa-file-circle-plus"></i>
                             Cadastrar Cliente/Fornecedor
                         </button>
                     </div>
@@ -421,7 +500,6 @@ router_add('index', function () {
                                 <div class="col-3 text-center">
                                     <label class="text">Status</label>
                                     <select class="form-control select2" id="status_usuario">
-                                        <option value="TODOS">Selecione uma opção</option>
                                         <option value="ATIVO">ATIVO</option>
                                         <option value="INATIVO">INATIVO</option>
                                     </select>
@@ -440,12 +518,13 @@ router_add('index', function () {
                             <br />
                             <div class="row">
                                 <div class="col-3 push-6">
-                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();"><i class="fa-solid fa-solid fa-file-excel"></i> Gerar
+                                    <button class="btn btn-light w-100 text-uppercase" onclick="gerar_excell();"><i
+                                            class="fa-solid fa-solid fa-file-excel"></i> Gerar
                                         excell</button>
                                 </div>
                                 <div class="col-3">
-                                    <button class="btn btn-secondary w-100"
-                                        onclick="pesquisar_cliente();"><i class="fa-solid fa-search"></i> PESQUISAR</button>
+                                    <button class="btn btn-secondary w-100" onclick="pesquisar_cliente();"><i
+                                            class="fa-solid fa-search"></i> PESQUISAR</button>
                                 </div>
                             </div>
                             <br />
@@ -587,6 +666,7 @@ router_add('cadastro_clientes', function () {
                 let estado = '';
                 let tipo_usuario = '';
                 let status_usuario = '';
+                let retorno_funcao = '';
 
                 let validacao = true;
 
@@ -627,11 +707,21 @@ router_add('cadastro_clientes', function () {
                 status_usuario = status_usuario_objeto.value;
                 numero = numero_objeto.value;
 
-                let dados = { 'rota': 'salvar_dados', 'codigo_usuario': CODIGO_CLIENTE, 'empresa': CODIGO_EMPRESA, 'nome_usuario': nome_usuario, 'email_usuario': email_usuario, 'tipo_usuario': tipo_usuario, 'celular': celular, 'cep': cep, 'logradouro': logradouro, 'bairro': bairro, 'uf': uf, 'estado': estado, 'numero': numero, 'status_usuario': status_usuario, 'cpf_cnpj': cpf_cnpj, 'atualizacao_completa': false };
+                if (CODIGO_CLIENTE == '') {
+                    retorno_funcao = 'CLIENTE';
+                }
+
+                let dados = { 'rota': 'salvar_dados', 'codigo_usuario': CODIGO_CLIENTE, 'empresa': CODIGO_EMPRESA, 'nome_usuario': nome_usuario, 'email_usuario': email_usuario, 'tipo_usuario': tipo_usuario, 'celular': celular, 'cep': cep, 'logradouro': logradouro, 'bairro': bairro, 'uf': uf, 'estado': estado, 'numero': numero, 'status_usuario': status_usuario, 'cpf_cnpj': cpf_cnpj, 'atualizacao_completa': false, 'retorno_funcao': retorno_funcao };
 
                 if (validacao == true) {
                     sistema.request.post('/clientes.php', dados, function (retorno) {
-                        validar_retorno(retorno, '/clientes.php');
+                        if (retorno_funcao == '') {
+                            validar_retorno(retorno, '/clientes.php', 0, 'cadastro_clientes&codigo_clientes=' + CODIGO_CLIENTE);
+                        } else if (retorno_funcao == 'CLIENTE') {
+                            let codigo_retorno_usuario = retorno.codigo_usuario;
+
+                            validar_retorno(retorno, '/clientes.php', 0, 'cadastro_clientes&codigo_clientes=' + codigo_retorno_usuario);
+                        }
                     });
                 }
             }
@@ -667,6 +757,9 @@ router_add('cadastro_clientes', function () {
                     'codigo_cliente': CODIGO_CLIENTE
                 }, function (retorno) {
                     let cliente = retorno.dados;
+                    let contas = retorno.contas;
+                    let tamanho_retorno = contas.length;
+
                     let status_usuario = $('#status_usuario');
                     let tipo_usuario = $('#tipo_usuario');
                     let status_usuario_valor = 1;
@@ -693,7 +786,143 @@ router_add('cadastro_clientes', function () {
 
                     tipo_usuario.val(String(cliente.tipo_usuario)).trigger('change');
                     status_usuario.val(String(status_usuario_valor)).trigger('change');
+
+                    let div_dados = document.querySelector('#tabela_conta_clientes');
+                    div_dados.style.display = 'block';
+
+                    montar_tabela_contas(contas, tamanho_retorno);
                 });
+            }
+
+            /**
+             * Função responsável por montar a tabela de contas cadastradas para o cliente
+             * @param {*} contas
+             * @param {*} tamanho_retorno
+             */
+            function montar_tabela_contas(contas, tamanho_retorno) {
+                barra_progresso('Carregando contas cliente/fornecedor...');
+                let tabela = document.querySelector('#contas_clientes_tabela tbody');
+                let index = 0;
+
+                tabela = sistema.remover_linha_tabela(tabela);
+
+                function processar_item() {
+                    if (index >= tamanho_retorno) {
+                        Swal.close();
+                        return;
+                    }
+
+                    let conta = contas[index];
+                    let linha = document.createElement('tr');
+
+                    linha.appendChild(sistema.gerar_td(['text-start'], conta.nome_conta, 'inner'));
+                    linha.appendChild(sistema.gerar_td(['text-start'], conta.descricao_conta, 'inner'));
+
+                    if (conta.status_conta == true) {
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_conta_ativa_' + conta.codigo_conta_fornecedor, 'ATIVO', ['btn', 'btn-outline-success'], () => { }, true, ['fa-solid', 'fa-check']), 'append'));
+                    } else {
+                        linha.appendChild(sistema.gerar_td(['text-center'], sistema.gerar_botao('botao_conta_inativa_' + conta.codigo_conta_fornecedor, 'INATIVO', ['btn', 'btn-outline-danger'], () => { }, true, ['fa-solid', 'fa-times']), 'append'));
+                    }
+
+                    linha.appendChild(sistema.gerar_td(['text-center'], sistema.retornar_data(conta.data_cadastro), 'inner'));
+
+                    let div_acao = document.createElement('div');
+                    let botao_div_acao = document.createElement('button');
+                    let ul_acao = document.createElement('ul');
+
+                    div_acao.classList.add('dropdown');
+
+                    botao_div_acao.classList.add('btn');
+                    botao_div_acao.setAttribute('data-bs-toggle', 'dropdown');
+                    botao_div_acao.setAttribute('aria-expanded', false);
+                    botao_div_acao.style.width = '40px';
+                    botao_div_acao.style.height = '40px';
+                    botao_div_acao.style.fontSize = '24px';
+                    botao_div_acao.innerHTML = '⋮';
+
+                    ul_acao.classList.add('dropdown-menu');
+                    ul_acao.setAttribute('aria-labelledby', 'Menu Conta');
+
+                    div_acao.appendChild(botao_div_acao);
+
+                    let inativar_conta = document.createElement('li');
+                    let editar_conta = document.createElement('li');
+
+                    editar_conta.appendChild(sistema.gerar_a('Editar Conta', ['dropdown-item'], function editar_conta() { editar_conta_modal(conta); }, {}, ['fa-solid', 'fa-edit']));
+
+                    ul_acao.appendChild(editar_conta);
+
+                    div_acao.appendChild(ul_acao);
+                    linha.appendChild(sistema.gerar_td(['text-center'], div_acao, 'append'));
+
+                    tabela.appendChild(linha);
+
+                    atualizar_barra_progresso(index, tamanho_retorno, document.querySelector('#barra_progresso'), document.querySelector('#texto_progresso'));
+                    index++;
+                    setTimeout(processar_item, 1);
+                }
+
+                processar_item();
+            }
+
+            /**
+             * Função responsável por colocar os dados da conta no modal e abrir
+             * @param {*} conta
+             */
+            function editar_conta_modal(conta) {
+                document.querySelector('#codigo_conta').value = conta.codigo_conta_fornecedor;
+                document.querySelector('#nome_conta').value = conta.nome_conta;
+                document.querySelector('#descricao_conta').value = conta.descricao_conta;
+
+                let data_cadastro = conta.data_cadastro;
+                document.querySelector('#data_cadastro').value = data_cadastro ? data_cadastro.substring(0, 10) : '';
+
+                let status_conta = $('#status_conta');
+
+                if (conta.status_conta == true) {
+                    status_conta.val(String('1')).trigger('change');
+                } else {
+                    status_conta.val(String('0')).trigger('change');
+                }
+
+                let div_conta = document.querySelector('#data_cadastro_div');
+                div_conta.style.display = 'block';
+
+                let modal = new bootstrap.Modal(document.querySelector('#modal_conta'));
+                modal.show();
+            }
+
+            /**
+             * Função responsável por enviar os dados da conta para a rota de cadastro
+             */
+            function cadastro_conta_enviar_dados() {
+                let status_conta = document.querySelector('#status_conta').value;
+                let codigo_conta = document.querySelector('#codigo_conta').value;
+
+                let nome_conta_objeto = document.querySelector('#nome_conta');
+                let descricao_conta_objeto = document.querySelector('#descricao_conta');
+                let validacao = true;
+
+                if (nome_conta_objeto.value == '') {
+                    validar_campo(nome_conta_objeto, document.querySelector('#nome_conta_validacao'), false, 'Informe o nome da conta!');
+                    validacao = false;
+                } else {
+                    validar_campo(nome_conta_objeto, document.querySelector('#nome_conta_validacao'));
+                }
+
+                if (descricao_conta_objeto.value == '') {
+                    validar_campo(descricao_conta_objeto, document.querySelector('#descricao_conta_validacao'), false, 'Informe a descrição da conta!');
+                } else {
+                    validar_campo(descricao_conta_objeto, document.querySelector('#descricao_conta_validacao'));
+                }
+
+                if (validacao == true) {
+                    let dados = { 'rota': 'salvar_dados_conta_fornecedor', 'codigo_conta_fornecedor': codigo_conta, 'empresa': CODIGO_EMPRESA, 'fornecedor': CODIGO_CLIENTE, 'nome_conta': nome_conta_objeto.value, 'descricao_conta': descricao_conta_objeto.value, 'status_conta': status_conta };
+
+                    sistema.request.post('/contas_pagar_receber.php', dados, function (retorno) {
+                        validar_retorno(retorno, '/clientes.php', 0, 'cadastro_clientes&codigo_clientes=' + CODIGO_CLIENTE);
+                    });
+                }
             }
         </script>
         <div class="page-wrapper">
@@ -782,22 +1011,117 @@ router_add('cadastro_clientes', function () {
                                         </select>
                                     </div>
                                 </div>
+                                <?php
+                                include_once 'includes/botao_cadastro.php';
+                                ?>
                             </div>
-                            <?php
-                            include_once 'includes/botao_cadastro.php';
-                            ?>
+                        </div>
+                    </div>
+                </div>
+                <br />
+                <div class="row" id="tabela_conta_clientes" style="display: none;">
+                    <div class="col-xl-12">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+
+                                <div class="card-title mb-0">
+                                    Contas Clientes/Fornecedores
+                                </div>
+
+                                <button class="btn btn-primary d-flex align-items-center justify-content-center"
+                                    data-bs-toggle="modal" data-bs-target="#modal_conta">
+                                    <i class="fa-solid fa-file-circle-plus me-2"></i>
+                                    Cadastrar Conta
+                                </button>
+
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="table-responsive">
+                                            <table class="table table-nowrap text-nowrap table-hover"
+                                                id="contas_clientes_tabela">
+                                                <thead>
+                                                    <tr class="text-center">
+                                                        <th scope="col">Nome</th>
+                                                        <th scope="col">Descrição</th>
+                                                        <th scope="col">Status</th>
+                                                        <th scope="col">Data Cadastro</th>
+                                                        <th scope="col">Ação</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td colspan="20" class="text-center fw-bold">NENHUMA CONTA
+                                                            CADASTRADA!</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-        <script>
-            window.onload = function () {
-                if (CODIGO_CLIENTE != '') {
-                    pesquisar_cliente();
+            <div class="modal fade" id="modal_conta" aria-labelledby="titulo_modal_conta" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="titulo_modal_conta">
+                                <i class="fas fa-file-invoice-dollar me-2"></i>
+                                Cadastro de Conta
+                            </h5>
+                        </div>
+                        <div class="modal-body">
+                            <div class="row g-3">
+                                <input type="hidden" id="codigo_conta">
+                                <div class="col-md-6">
+                                    <label for="nome_conta" class="form-label">Nome da Conta</label>
+                                    <input type="text" class="form-control text-uppercase" id="nome_conta">
+                                    <div class="invalid-feedback" id="nome_conta_validacao">Informe o nome da conta!</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="status_conta" class="form-label">Status</label>
+                                    <select class="form-control select2" id="status_conta">
+                                        <option value="1">ATIVO</option>
+                                        <option value="0">INATIVO</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label for="descricao_conta" class="form-label">Descrição da Conta</label>
+                                    <input type="text" class="form-control text-uppercase" id="descricao_conta">
+                                    <div class="invalid-feedback" id="descricao_conta_validacao">Informe a descrição!</div>
+                                </div>
+                                <div class="col-md-6" id="data_cadastro_div" style="display: none;">
+                                    <label for="data_cadastro" class="form-label">Data Cadastro</label>
+                                    <input type="date" class="form-control" id="data_cadastro" disabled="true">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-danger" data-bs-dismiss="modal">
+                                <i class="fas fa-times me-1"></i> Fechar
+                            </button>
+
+                            <button type="button" class="btn btn-success" id="btn_salvar_conta"
+                                onclick="cadastro_conta_enviar_dados();">
+                                <i class="fas fa-save me-1"></i> Salvar
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+            <script>
+                window.onload = function () {
+                    if (CODIGO_CLIENTE != '') {
+                        pesquisar_cliente();
+                    }
                 }
-            }
-        </script>
-        <?php
-        require_once 'includes/footer.php';
+            </script>
+            <?php
+            require_once 'includes/footer.php';
 });
 ?>

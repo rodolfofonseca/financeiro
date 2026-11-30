@@ -17,5 +17,6 @@ sqlSistema.sql
 .bash_history
 atualizador/releases
 atualizador/releases.properties
+atualizador/
 .selected_editor
 api/.htaccess

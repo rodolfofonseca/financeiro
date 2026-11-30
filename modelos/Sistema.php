@@ -26,6 +26,8 @@ class Sistema implements InterfaceModelo
     private string $conta_custo_servicos_prestados;
     private string $conta_apuracao_resultado;
     private string $versao_sistema_java;
+    private string $assas_token;
+    private string $assas_url;
 
     public function tabela()
     {

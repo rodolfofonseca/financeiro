@@ -5,6 +5,7 @@ require_once 'modelos/ContasPagarReceber.php';
 require_once 'modelos/FechamentoContabilGeral.php';
 require_once 'modelos/Usuario.php';
 require_once 'modelos/ModalAlerta.php';
+require_once 'modelos/Movimentacao.php';
 
 router_add('index', function () {
     require_once 'includes/head.php';
@@ -14,6 +15,7 @@ router_add('index', function () {
     $objeto_fechamento_contabil_geral = new FechamentoContabilGeral();
     $objeto_usuario = new Usuario();
     $objeto_modal_alerta = new ModalAlerta();
+    $objeto_movimentacao = new Movimentacao();
 
     $ano_atual = $data->format('Y');
     $data_atual = $data->format('Y-m-01');
@@ -31,9 +33,6 @@ router_add('index', function () {
     $quantidade_notificacoes = (int) 0;
     $dados_alerta = (array) [];
 
-    // $retorno_inativacao_usuario = (array) $objeto_usuario->inativar_usuario_120_dias((array) ['empresa' => (int) intval($codigo_empresa, 10)]);
-    // $retorno_alterar_status_conta = (bool) $objeto_contas_pagar_receber->alterar_status((array) ['codigo_empresa' => (int) intval($codigo_empresa, 10), 'data_vencimento' => (string) $data_vencimento]);
-
     $retorno_conta = (array) $objeto_conta->pesquisar_todos((array) ['filtro' => (array) ['where' => [['codigo_empresa', '=', EMPRESA, 'data_vencimento']]]]);
     $retorno_contas_pagar = (array) $objeto_contas_pagar_receber->relatorio_contas_futuras(EMPRESA);
     $retorno_contas_pagar_mes = (array) $objeto_contas_pagar_receber->relatorio_conta_pagar_mes(EMPRESA, $data_atual, $data_final);
@@ -41,6 +40,7 @@ router_add('index', function () {
     $retorno_contas_pagar_mes_proximo = (array) $objeto_contas_pagar_receber->relatorio_conta_pagar_mes(EMPRESA, $data_inicio_mes_proximo, $data_final_mes_proximo);
     $retorno_contas_futuras = (array) $objeto_contas_pagar_receber->relatorio_contas_pagar_mensal(EMPRESA, $ano_atual);
     $retorno_contas_vencidas = (array) $objeto_contas_pagar_receber->somar_conta_vencida(EMPRESA);
+    $retorno_movimentacao = (array) $objeto_movimentacao->relatorio_movimentacao_diaria(EMPRESA);
 
     $retorno_fechamento_contabil = (array) $objeto_fechamento_contabil_geral->pesquisar_todos((array) ['filtro' => ['where' => [['codigo_empresa', '=', EMPRESA]]], 'ordenacao' => (array) [['codigo_fechamento_contabil_geral', 'ASC']], 'limite' => (int) 12]);
 
@@ -115,6 +115,7 @@ router_add('index', function () {
         const CONTAS_PAGAR_MES = <?php echo json_encode($retorno_contas_pagar_mes, JSON_UNESCAPED_UNICODE) ?>;
         const CONTAS_PAGAR_MES_ANTERIOR = <?php echo json_encode($retorno_contas_pagar_mes_anterior, JSON_UNESCAPED_UNICODE) ?>;
         const CONTAS_PAGAR_MES_PROXIMO = <?php echo json_encode($retorno_contas_pagar_mes_proximo, JSON_UNESCAPED_UNICODE) ?>;
+        const RELATORIO_MOVIMENTACAO = <?php echo json_encode($retorno_movimentacao, JSON_UNESCAPED_UNICODE); ?>;
 
         const QUANTIDADE_NOTIFICACAO = <?php echo json_encode($quantidade_notificacoes, JSON_UNESCAPED_UNICODE); ?>;
         /** 
@@ -374,6 +375,71 @@ router_add('index', function () {
                 }
             });
         }
+
+        function relatorio_movimentacao_diaria() {
+            let categorias = [];
+            let contas = {};
+            let datas = {};
+            let colunas = [];
+            let names = {};
+
+            sistema.each(RELATORIO_MOVIMENTACAO, function (contador, fechamento) {
+                let codigo = 'conta_' + fechamento.codigo_conta;
+                let data = fechamento.data_movimentacao;
+
+                datas[data] = true;
+
+                if (!contas[codigo]) {
+                    contas[codigo] = {
+                        nome: fechamento.nome_conta,
+                        valores: {}
+                    };
+                }
+
+                contas[codigo].valores[data] = Number(fechamento.resultado_dia) || 0;
+
+            });
+
+            let listaDatas = Object.keys(datas).sort();
+
+            listaDatas.forEach(function (data) {
+                let partes = data.substring(0, 10).split('-');
+                categorias.push(partes[2] + '/' + partes[1]);
+            });
+
+            Object.keys(contas).forEach(function (codigo) {
+                let valores = [codigo];
+
+                listaDatas.forEach(function (data) {
+                    valores.push(contas[codigo].valores[data] || 0);
+
+                });
+
+                colunas.push(valores);
+                names[codigo] = contas[codigo].nome;
+
+            });
+
+            c3.generate({
+                bindto: '#movimentacao_diaria',
+                data: {
+                    columns: colunas,
+                    type: 'spline',
+                    names: names,
+                    labels: true
+                },
+                axis: {
+                    x: {
+                        type: 'category',
+                        categories: categorias
+                    }
+                },
+                legend: {
+                    show: true
+                }
+            });
+        }
+
         /** 
          * Função responsável por montar o relatório de histório de contas
         */
@@ -450,10 +516,10 @@ router_add('index', function () {
         async function fechar_modal_alerta() {
             let codigo_modal_alerta = document.querySelector('#codigo_modal_alerta').value;
 
-            if(codigo_modal_alerta != ''){
-                let dados = {'rota':'fechar_alerta', 'codigo_alerta':codigo_modal_alerta};
+            if (codigo_modal_alerta != '') {
+                let dados = { 'rota': 'fechar_alerta', 'codigo_alerta': codigo_modal_alerta };
 
-                sistema.request.post('/modal_alerta.php', dados, function(retorno){
+                sistema.request.post('/modal_alerta.php', dados, function (retorno) {
                     bootstrap.Modal.getInstance(document.querySelector('#modal_historico_acoes')).hide();
                 }, false);
             }
@@ -472,8 +538,10 @@ router_add('index', function () {
             <?php
 
             $retorno_inativacao_usuario['quantidade'] = 0;
+
+            $texto = (string) retornar_texto_data($login_usuario, HORA);
+
             if ($retorno_inativacao_usuario['quantidade'] > 0) {
-                $texto = (string) retornar_texto_data($login_usuario);
                 $texto = '<br/>' . $retorno_inativacao_usuario['mensagem'];
                 ?>
                 <div class="bg-primary rounded welcome-wrap position-relative mb-3">
@@ -600,6 +668,19 @@ router_add('index', function () {
                 <div class="col-12">
                     <div class="card">
                         <div class="card-header">
+                            <div class="card-title">Histórico de Movimentações das Contas</div>
+                        </div>
+                        <div class="card-body">
+                            <div id="movimentacao_diaria"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <br />
+            <div class="row">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
                             <div class="card-title">Histórico de Contas</div>
                         </div>
                         <div class="card-body">
@@ -633,7 +714,7 @@ router_add('index', function () {
                 echo '<div class="modal-body">';
                 echo '<div class="row">';
                 echo '<div class="col-12">';
-                echo "<input type='hidden' id='codigo_modal_alerta' value='".$codigo_modal_alerta."'>";
+                echo "<input type='hidden' id='codigo_modal_alerta' value='" . $codigo_modal_alerta . "'>";
                 echo '<img src="' . $imagem . '" style="width: 100%; height: 500px;">';
                 echo '</div>';
                 echo '</div>';
@@ -657,6 +738,7 @@ router_add('index', function () {
                 montar_relatorio_contas_pagar_mes();
                 montar_relatorio_contas_pagar_mes_anterior();
                 montar_relatorio_contas_pagar_mes_proximo();
+                relatorio_movimentacao_diaria();
 
                 if (QUANTIDADE_NOTIFICACAO != 0) {
                     const modal = new bootstrap.Modal(

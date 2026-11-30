@@ -3,8 +3,6 @@ require_once 'classes/bancoDeDados.php';
 require_once 'modelos/Usuario.php';
 require_once 'modelos/Empresa.php';
 require_once 'modelos/Sistema.php';
-require_once 'modelos/Movimentacao.php';
-require_once 'modelos/ContasPagarReceber.php';
 
 /**
  * Rota responsável por salvar os dados do usuário.
@@ -66,7 +64,9 @@ router_add('login_usuario', function () {
         $retorno_sistema = (array) $objeto_sistema->pesquisar((array) ['filtro' => (array) ['empresa', '===', $usuario['codigo_empresa']]]);
 
         if (array_key_exists('login_usuario', $usuario) == true) {
-            $_SESSION['login_usuario'] = (string) $usuario['login_usuario'];
+            if($usuario['login_usuario'] != null || $usuario['login_usuario'] != ''){
+                $_SESSION['login_usuario'] = (string) $usuario['login_usuario'];
+            }
         }
 
         if (array_key_exists('tipo_usuario', $usuario) == true) {
@@ -106,7 +106,7 @@ router_add('login_usuario', function () {
             $_SESSION['cnpj_empresa'] = (string) '';
         }
 
-        if ($versao_sistema == 'alfa 0.11.0') {
+        if ($versao_sistema == 'alfa 0.12.0') {        
             header('location:dashboard.php');
         } else {
             header('location:index.php?versao=true');
