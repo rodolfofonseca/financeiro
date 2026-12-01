@@ -3,17 +3,14 @@ require_once 'classes/bancoDeDados.php';
 require_once 'modelos/Contas.php';
 require_once 'modelos/ContasPagarReceber.php';
 require_once 'modelos/FechamentoContabilGeral.php';
-require_once 'modelos/Usuario.php';
 require_once 'modelos/ModalAlerta.php';
 require_once 'modelos/Movimentacao.php';
 
 router_add('index', function () {
     require_once 'includes/head.php';
-
     $objeto_conta = new Contas();
     $objeto_contas_pagar_receber = new ContasPagarReceber();
     $objeto_fechamento_contabil_geral = new FechamentoContabilGeral();
-    $objeto_usuario = new Usuario();
     $objeto_modal_alerta = new ModalAlerta();
     $objeto_movimentacao = new Movimentacao();
 
@@ -24,28 +21,33 @@ router_add('index', function () {
     $mes_atual = $data->format('m');
     $mes_anterior = $mes_atual - 1;
     $mes_proximo = $mes_atual + 1;
+    $ano_relatorio = $ano_atual;
 
     $data_inicio_mes_anterior = $ano_atual . '-' . str_pad($mes_anterior, 2, '0', STR_PAD_LEFT) . '-01';
     $data_final_mes_anterior = $ano_atual . '-' . str_pad($mes_anterior, 2, '0', STR_PAD_LEFT) . '-' . cal_days_in_month(CAL_GREGORIAN, $mes_anterior, $ano_atual);
+    
+    if($mes_proximo == 13){
+        $mes_proximo = (int) 1;
+        $ano_atual++;
+        }
+        
     $data_inicio_mes_proximo = $ano_atual . '-' . str_pad($mes_proximo, 2, '0', STR_PAD_LEFT) . '-01';
     $data_final_mes_proximo = $ano_atual . '-' . str_pad($mes_proximo, 2, '0', STR_PAD_LEFT) . '-' . cal_days_in_month(CAL_GREGORIAN, $mes_proximo, $ano_atual);
-
     $quantidade_notificacoes = (int) 0;
     $dados_alerta = (array) [];
 
-    $retorno_conta = (array) $objeto_conta->pesquisar_todos((array) ['filtro' => (array) ['where' => [['codigo_empresa', '=', EMPRESA, 'data_vencimento']]]]);
+    $retorno_conta = (array) $objeto_conta->pesquisar_todos((array) ['filtro' => (array) ['where' => [['codigo_empresa', '==', EMPRESA, 'data_vencimento']]]]);
     $retorno_contas_pagar = (array) $objeto_contas_pagar_receber->relatorio_contas_futuras(EMPRESA);
     $retorno_contas_pagar_mes = (array) $objeto_contas_pagar_receber->relatorio_conta_pagar_mes(EMPRESA, $data_atual, $data_final);
     $retorno_contas_pagar_mes_anterior = (array) $objeto_contas_pagar_receber->relatorio_conta_pagar_mes(EMPRESA, $data_inicio_mes_anterior, $data_final_mes_anterior);
     $retorno_contas_pagar_mes_proximo = (array) $objeto_contas_pagar_receber->relatorio_conta_pagar_mes(EMPRESA, $data_inicio_mes_proximo, $data_final_mes_proximo);
-    $retorno_contas_futuras = (array) $objeto_contas_pagar_receber->relatorio_contas_pagar_mensal(EMPRESA, $ano_atual);
+    $retorno_contas_futuras = (array) $objeto_contas_pagar_receber->relatorio_contas_pagar_mensal(EMPRESA, $ano_relatorio);
     $retorno_contas_vencidas = (array) $objeto_contas_pagar_receber->somar_conta_vencida(EMPRESA);
     $retorno_movimentacao = (array) $objeto_movimentacao->relatorio_movimentacao_diaria(EMPRESA);
-
-    $retorno_fechamento_contabil = (array) $objeto_fechamento_contabil_geral->pesquisar_todos((array) ['filtro' => ['where' => [['codigo_empresa', '=', EMPRESA]]], 'ordenacao' => (array) [['codigo_fechamento_contabil_geral', 'ASC']], 'limite' => (int) 12]);
+    $retorno_fechamento_contabil = (array) $objeto_fechamento_contabil_geral->pesquisar_todos((array) ['filtro' => ['where' => [['codigo_empresa', '==', EMPRESA]]], 'ordenacao' => (array) [['codigo_fechamento_contabil_geral', 'ASC']], 'limite' => (int) 12]);
 
     $retorno_quantidade = (array) $objeto_modal_alerta->quantidade_alerta(CODIGO_USUARIO);
-
+    
     if (empty($retorno_quantidade) == false) {
         $quantidade_notificacoes = (int) intval($retorno_quantidade[0]['quantidade_alerta']);
 
