@@ -106,7 +106,7 @@ router_add('login_usuario', function () {
             $_SESSION['cnpj_empresa'] = (string) '';
         }
 
-        if ($versao_sistema == 'alfa 0.12.0') {        
+        if ($versao_sistema == 'alfa 0.12.1.0') {        
             header('location:dashboard.php');
         } else {
             header('location:index.php?versao=true');
