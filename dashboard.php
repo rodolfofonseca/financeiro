@@ -22,15 +22,21 @@ router_add('index', function () {
     $mes_anterior = $mes_atual - 1;
     $mes_proximo = $mes_atual + 1;
     $ano_relatorio = $ano_atual;
+    $ano_relatorio_mes_anterior = $ano_atual;
+
+    if($mes_anterior == 0){
+        $mes_anterior = 12;
+        $ano_relatorio_mes_anterior = $ano_relatorio_mes_anterior - 1;
+    }
 
     $data_inicio_mes_anterior = $ano_atual . '-' . str_pad($mes_anterior, 2, '0', STR_PAD_LEFT) . '-01';
-    $data_final_mes_anterior = $ano_atual . '-' . str_pad($mes_anterior, 2, '0', STR_PAD_LEFT) . '-' . cal_days_in_month(CAL_GREGORIAN, $mes_anterior, $ano_atual);
-    
-    if($mes_proximo == 13){
+    $data_final_mes_anterior = $ano_atual . '-' . str_pad($mes_anterior, 2, '0', STR_PAD_LEFT) . '-' . cal_days_in_month(CAL_GREGORIAN, $mes_anterior, $ano_relatorio_mes_anterior);
+
+    if ($mes_proximo == 13) {
         $mes_proximo = (int) 1;
         $ano_atual++;
-        }
-        
+    }
+
     $data_inicio_mes_proximo = $ano_atual . '-' . str_pad($mes_proximo, 2, '0', STR_PAD_LEFT) . '-01';
     $data_final_mes_proximo = $ano_atual . '-' . str_pad($mes_proximo, 2, '0', STR_PAD_LEFT) . '-' . cal_days_in_month(CAL_GREGORIAN, $mes_proximo, $ano_atual);
     $quantidade_notificacoes = (int) 0;
@@ -47,7 +53,7 @@ router_add('index', function () {
     $retorno_fechamento_contabil = (array) $objeto_fechamento_contabil_geral->pesquisar_todos((array) ['filtro' => ['where' => [['codigo_empresa', '==', EMPRESA]]], 'ordenacao' => (array) [['codigo_fechamento_contabil_geral', 'ASC']], 'limite' => (int) 12]);
 
     $retorno_quantidade = (array) $objeto_modal_alerta->quantidade_alerta(CODIGO_USUARIO);
-    
+
     if (empty($retorno_quantidade) == false) {
         $quantidade_notificacoes = (int) intval($retorno_quantidade[0]['quantidade_alerta']);
 

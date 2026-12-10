@@ -31,11 +31,31 @@ define('DATA_INICIO', $data->format('Y-m-01'));
 define('DATA_FINAL', $data->format('Y-m-t'));
 define('HORA', intval($data->format('H'), 10));
 define('MES_NOME', $meses[date('n')]);
-define('MES_NOME_ANTERIOR', $meses[date('n') - 1]);
-define('MES_NOME_PROXIMO_MES', $meses[date('n') + 1]);
 define('EMPRESA', $_SESSION['codigo_empresa']);
 define('AVATAR', $_SESSION['avatar']);
 define('CODIGO_USUARIO', $_SESSION['codigo_usuario']);
+
+$meses_calculo = (int) intval(date('n'), 10);
+$mes_mais_1 = (int) intval(($meses_calculo + 1), 10);
+$mes_menos_1 = (int) intval(($meses_calculo - 1), 10);
+
+$mes_verdade_proximo = (int) 1;
+$mes_verdade_anterior = (int) 1;
+
+if($mes_menos_1 == 0){
+	$mes_verdade_anterior = 1;
+}else{
+	$mes_verdade_anterior = $mes_menos_1;
+}
+
+if($mes_mais_1 == 13){
+	$mes_verdade_proximo = 1;
+}else{
+	$mes_verdade_proximo = $mes_mais_1;
+}
+
+define('MES_NOME_ANTERIOR', $meses[$mes_verdade_anterior]);
+define('MES_NOME_PROXIMO_MES',$meses[$mes_verdade_proximo]);
 
 if (array_key_exists('codigo_usuario', $_SESSION) == true) {
 	if ($_SESSION['codigo_usuario'] == '') {

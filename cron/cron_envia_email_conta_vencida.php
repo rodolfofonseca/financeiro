@@ -109,10 +109,10 @@ if (empty($usuarios) == false) {
 
                 if ($contas_vencendo['tipo_conta'] == false) {
                     $tipo_conta = (string) "<td align='center' style='padding:13px 8px;border-bottom:1px solid #e2e8f0;'><span style='background:#fee2e2;color:#b91c1c;padding:5px 7px;border-radius:4px;font-size:10px;font-weight:bold;'>A PAGAR</span></td>";
-                    $total_conta_pagar = (float) arredondar($total_conta_pagar, '+', $contas_vencendo['valor_conta']);
+                    $total_conta_vencida_outro_dia_pagar = (float) arredondar($total_conta_vencida_outro_dia_pagar, '+', $contas_vencendo['valor_conta']);
                 } else {
                     $tipo_conta = (string) "<td align='center' style='padding:13px 8px;border-bottom:1px solid #e2e8f0;'><span style='background:#dcfce7;color:#15803d;padding:5px 7px;border-radius:4px;font-size:10px;font-weight:bold;'>A RECEBER</span></td>";
-                    $total_conta_receber = (float) arredondar($total_conta_receber, '+', $contas_vencendo['valor_conta']);
+                    $total_conta_vencida_outro_dia_receber = (float) arredondar($total_conta_vencida_outro_dia_receber, '+', $contas_vencendo['valor_conta']);
                 }
 
                 $tr = "<tr " . $fundo_tr . ">" . $nome_cliente_fornecedor . $nome_conta . $valor_conta . $vencimento . $tipo_conta . "</tr>";
@@ -123,7 +123,7 @@ if (empty($usuarios) == false) {
                 $total_conta_vencendo_outro_dia++;
             }
 
-            $tabela_conta_vencendo_outro_dia .= "</tbody></table></td></tr><tr><td style='padding:20px 30px 10px;'><table width='100%' cellpadding='0' cellspacing='0' border='0' style='background:#f8fafc;border-radius:6px;'><tr><td width='50%' align='center' style='padding:17px 8px;border-right:1px solid #e2e8f0;'><div style='color:#64748b;font-size:11px;'>TOTAL A PAGAR</div><div style='color:#b91c1c;font-size:19px;font-weight:bold;margin-top:6px;'>R$ " . number_format($total_conta_pagar, 2, ',', '') . "</div></td><td width='50%' align='center' style='padding:17px 8px;'><div style='color:#64748b;font-size:11px;'>TOTAL A RECEBER</div><div style='color:#15803d;font-size:19px;font-weight:bold;margin-top:6px;'>R$ " . number_format($total_conta_receber, 2, ',', '') . "</div></td></tr></table></td></tr><tr><td style='padding:25px 30px 10px;'>";
+            $tabela_conta_vencendo_outro_dia .= "</tbody></table></td></tr><tr><td style='padding:20px 30px 10px;'><table width='100%' cellpadding='0' cellspacing='0' border='0' style='background:#f8fafc;border-radius:6px;'><tr><td width='50%' align='center' style='padding:17px 8px;border-right:1px solid #e2e8f0;'><div style='color:#64748b;font-size:11px;'>TOTAL A PAGAR</div><div style='color:#b91c1c;font-size:19px;font-weight:bold;margin-top:6px;'>R$ " . number_format($total_conta_vencida_outro_dia_pagar, 2, ',', '') . "</div></td><td width='50%' align='center' style='padding:17px 8px;'><div style='color:#64748b;font-size:11px;'>TOTAL A RECEBER</div><div style='color:#15803d;font-size:19px;font-weight:bold;margin-top:6px;'>R$ " . number_format($total_conta_vencida_outro_dia_receber, 2, ',', '') . "</div></td></tr></table></td></tr><tr><td style='padding:25px 30px 10px;'>";
         }
 
         $conta_vencimento_outro_periodo_texto = (string) "";
